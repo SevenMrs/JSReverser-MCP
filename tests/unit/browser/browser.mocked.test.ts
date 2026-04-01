@@ -30,6 +30,7 @@ interface BrowserLike {
   pages(): Promise<unknown[]>;
   on(event: string, handler: unknown): void;
   close(): Promise<void>;
+  disconnect(): void;
 }
 
 interface BrowserManagerLike {
@@ -94,6 +95,7 @@ describe('browser.ts mocked', () => {
       } satisfies PageLike],
       on: () => undefined,
       close: async () => undefined,
+      disconnect: () => undefined,
     };
 
     puppeteer.launch = async (opts) => {
@@ -144,6 +146,7 @@ describe('browser.ts mocked', () => {
       on: () => undefined,
       pages: async () => [],
       close: async () => undefined,
+      disconnect: () => undefined,
     };
     puppeteer.connect = async () => browser as unknown as Awaited<ReturnType<typeof puppeteer.connect>>;
 
@@ -201,9 +204,11 @@ describe('browser.ts mocked', () => {
 
     const browser: BrowserLike = {
       connected: true,
+      process: () => ({stderr: {pipe() {}}, stdout: {pipe() {}}}),
       on: () => undefined,
       pages: async () => [],
       close: async () => undefined,
+      disconnect: () => undefined,
     };
     puppeteer.launch = async () => browser as unknown as Awaited<ReturnType<typeof puppeteer.launch>>;
     const launched = await (manager as unknown as BrowserManagerLike).launchBrowser();
@@ -236,6 +241,7 @@ describe('browser.ts mocked', () => {
         }
       },
       close: async () => undefined,
+      disconnect: () => undefined,
     };
     (manager as unknown as BrowserManagerLike).browser = browser;
 

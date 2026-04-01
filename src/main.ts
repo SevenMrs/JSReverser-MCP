@@ -7,7 +7,7 @@
 import './polyfill.js';
 
 import type {Channel} from './browser.js';
-import {ensureBrowserConnected, ensureBrowserLaunched, resolveAutoConnectTarget} from './browser.js';
+import {BrowserManager, ensureBrowserConnected, ensureBrowserLaunched, resolveAutoConnectTarget} from './browser.js';
 import {parseArguments} from './cli.js';
 import {features} from './features.js';
 import {loadIssueDescriptions} from './issue-descriptions.js';
@@ -97,6 +97,7 @@ async function getContext(): Promise<McpContext> {
         });
 
   if (context?.browser !== browser) {
+    context?.dispose();
     context = await McpContext.from(browser, logger, {
       experimentalDevToolsDebugging: devtools,
       experimentalIncludeAllPages: args.experimentalIncludeAllPages,
@@ -286,3 +287,32 @@ const transport = new StdioServerTransport();
 await server.connect(transport);
 logger('Chrome DevTools MCP Server connected');
 logDisclaimers();
+
+// Ensure Chrome cleanup on MCP server exit
+function shutdownBrowser(): void {
+  try {
+    BrowserManager.getInstance().forceKillProcess();
+  } catch {
+    // BrowserManager not initialized — nothing to clean up
+  }
+}
+
+let shuttingDown = false;
+function gracefulShutdown(signal: string): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger(`Received ${signal}, shutting down...`);
+  try {
+    BrowserManager.getInstance().close().catch(() => {}).finally(() => {
+      process.exit(0);
+    });
+  } catch {
+    process.exit(0);
+  }
+  // Force exit after 3 seconds if close() hangs
+  setTimeout(() => process.exit(1), 3000).unref();
+}
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('exit', shutdownBrowser);

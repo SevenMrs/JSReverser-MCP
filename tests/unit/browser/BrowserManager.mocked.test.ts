@@ -17,12 +17,14 @@ interface ResettableStealthScripts {
 interface BrowserLike {
   connected: boolean;
   close(): Promise<void>;
+  disconnect(): void;
   on(event: string, handler: unknown): void;
   pages?(): Promise<unknown[]>;
 }
 
 interface BrowserManagerLike {
   browser?: BrowserLike;
+  launchedByUs: boolean;
   connectToRemoteBrowser(): Promise<BrowserLike>;
   launchBrowser(): Promise<BrowserLike>;
   close(): Promise<void>;
@@ -75,6 +77,7 @@ describe('BrowserManager mocked', () => {
       return {
         connected: true,
         close: async () => undefined,
+        disconnect: () => undefined,
         on: () => undefined,
       };
     };
@@ -93,6 +96,7 @@ describe('BrowserManager mocked', () => {
       return {
         connected: true,
         close: async () => undefined,
+        disconnect: () => undefined,
         on: () => undefined,
       };
     };
@@ -118,6 +122,7 @@ describe('BrowserManager mocked', () => {
         }
       },
       close: async () => undefined,
+      disconnect: () => undefined,
       connected: true,
     };
     (manager as unknown as BrowserManagerLike).browser = browser;
@@ -168,6 +173,7 @@ describe('BrowserManager mocked', () => {
       pages: async () => [{}],
       on: () => undefined,
       close: async () => undefined,
+      disconnect: () => undefined,
       connected: true,
     };
 
@@ -194,12 +200,14 @@ describe('BrowserManager mocked', () => {
     });
 
     let closeCalled = 0;
+    (manager as unknown as BrowserManagerLike).launchedByUs = true;
     (manager as unknown as BrowserManagerLike).browser = {
       connected: true,
       close: async () => {
         closeCalled += 1;
         throw new Error('close fail');
       },
+      disconnect: () => undefined,
       on: () => undefined,
     };
 
@@ -216,6 +224,7 @@ describe('BrowserManager mocked', () => {
       return {
         connected: true,
         close: async () => undefined,
+        disconnect: () => undefined,
         on: () => undefined,
       };
     };

@@ -12,31 +12,24 @@ interface BrowserLike {
   connected: boolean;
   on(event: string, handler: () => void): void;
   close(): Promise<void>;
+  disconnect(): void;
 }
 
 interface BrowserManagerCrashHarness {
   browser?: BrowserLike;
   crashCheckInterval?: ReturnType<typeof setInterval>;
-  isRestarting: boolean;
+  stealthInjected: boolean;
   setupCrashDetection(): void;
-  handleBrowserCrash(): Promise<void>;
   ensureBrowser(): Promise<BrowserLike>;
   close(): Promise<void>;
 }
 
 describe('BrowserManager crash handling', () => {
-  const originalSetInterval = global.setInterval;
-  const originalClearInterval = global.clearInterval;
-  const originalSetTimeout = global.setTimeout;
-
   beforeEach(() => {
     BrowserManager.resetInstance();
   });
 
   afterEach(async () => {
-    global.setInterval = originalSetInterval;
-    global.clearInterval = originalClearInterval;
-    global.setTimeout = originalSetTimeout;
     try {
       const manager = BrowserManager.getInstance({ headless: true, isolated: true });
       await manager.close();
@@ -46,7 +39,7 @@ describe('BrowserManager crash handling', () => {
     BrowserManager.resetInstance();
   });
 
-  it('setupCrashDetection registers handlers and periodic check triggers crash handling', () => {
+  it('setupCrashDetection registers disconnected handler that cleans up without restarting', () => {
     const manager = BrowserManager.getInstance({
       headless: true,
       isolated: true,
@@ -61,28 +54,19 @@ describe('BrowserManager crash handling', () => {
         }
       },
       close: async () => undefined,
+      disconnect: () => undefined,
     };
-
-    let intervalTick: (() => void) | undefined;
-    global.setInterval = ((fn: () => void) => {
-      intervalTick = fn;
-      return 99 as unknown as ReturnType<typeof setInterval>;
-    }) as typeof setInterval;
-    global.clearInterval = (() => undefined) as typeof clearInterval;
-
-    let crashed = 0;
-    manager.handleBrowserCrash = async () => {
-      crashed += 1;
-    };
+    manager.stealthInjected = true;
 
     manager.setupCrashDetection();
-    assert.ok(disconnectedHandler);
-    disconnectedHandler!();
-    assert.strictEqual(crashed, 1);
+    assert.ok(disconnectedHandler, 'disconnected handler should be registered');
 
-    manager.browser.connected = false;
-    intervalTick!();
-    assert.strictEqual(crashed, 2);
+    // Simulate browser disconnect
+    disconnectedHandler!();
+
+    // Browser reference should be cleared (lazy reconnect on next tool call)
+    assert.strictEqual(manager.browser, undefined);
+    assert.strictEqual(manager.stealthInjected, false);
   });
 
   it('setupCrashDetection clears existing interval and skips when browser is absent', () => {
@@ -93,79 +77,63 @@ describe('BrowserManager crash handling', () => {
     manager.browser = undefined;
     manager.setupCrashDetection();
 
-    let clearedId: ReturnType<typeof setInterval> | undefined;
-    global.clearInterval = ((id: ReturnType<typeof setInterval>) => {
+    // Should be a no-op when no browser
+    assert.strictEqual(manager.browser, undefined);
+  });
+
+  it('setupCrashDetection clears pre-existing crashCheckInterval', () => {
+    const manager = BrowserManager.getInstance({
+      headless: true,
+      isolated: true,
+    }) as unknown as BrowserManagerCrashHarness;
+
+    const originalClearInterval = global.clearInterval;
+    let clearedId: unknown;
+    global.clearInterval = ((id: unknown) => {
       clearedId = id;
     }) as typeof clearInterval;
-    global.setInterval = ((fn: () => void) => {
-      void fn;
-      return 12 as unknown as ReturnType<typeof setInterval>;
-    }) as typeof setInterval;
 
+    try {
+      manager.crashCheckInterval = 42 as unknown as ReturnType<typeof setInterval>;
+      manager.browser = {
+        connected: true,
+        on: () => undefined,
+        close: async () => undefined,
+        disconnect: () => undefined,
+      };
+      manager.setupCrashDetection();
+      assert.strictEqual(clearedId, 42);
+      assert.strictEqual(manager.crashCheckInterval, undefined);
+    } finally {
+      global.clearInterval = originalClearInterval;
+    }
+  });
+
+  it('disconnect does NOT auto-restart browser — ensureBrowser handles lazy reconnect', async () => {
+    const manager = BrowserManager.getInstance({
+      headless: true,
+      isolated: true,
+    }) as unknown as BrowserManagerCrashHarness;
+
+    let disconnectedHandler: (() => void) | undefined;
     manager.browser = {
       connected: true,
-      on: () => undefined,
-      close: async () => undefined,
-    };
-    manager.crashCheckInterval = 7 as unknown as ReturnType<typeof setInterval>;
-    manager.setupCrashDetection();
-    assert.strictEqual(clearedId, 7 as unknown as ReturnType<typeof setInterval>);
-  });
-
-  it('handleBrowserCrash restarts browser and always resets restarting flag', async () => {
-    const manager = BrowserManager.getInstance({
-      headless: true,
-      isolated: true,
-    }) as unknown as BrowserManagerCrashHarness;
-    let closed = 0;
-    manager.browser = {
-      connected: false,
-      on: () => undefined,
-      close: async () => {
-        closed += 1;
-        throw new Error('close failed');
+      on: (event: string, handler: () => void) => {
+        if (event === 'disconnected') {
+          disconnectedHandler = handler;
+        }
       },
+      close: async () => undefined,
+      disconnect: () => undefined,
     };
 
-    global.setTimeout = ((fn: (...args: unknown[]) => void) => {
-      fn();
-      return 1 as unknown as ReturnType<typeof setTimeout>;
-    }) as typeof setTimeout;
+    manager.setupCrashDetection();
+    disconnectedHandler!();
 
-    let ensured = 0;
-    manager.ensureBrowser = async () => {
-      ensured += 1;
-      return {
-        connected: true,
-        on: () => undefined,
-        close: async () => undefined,
-      };
-    };
+    // After disconnect, browser is cleared
+    assert.strictEqual(manager.browser, undefined);
 
-    await manager.handleBrowserCrash();
-    assert.strictEqual(closed, 1);
-    assert.strictEqual(ensured, 1);
-    assert.strictEqual(manager.isRestarting, false);
-  });
-
-  it('handleBrowserCrash early returns when already restarting', async () => {
-    const manager = BrowserManager.getInstance({
-      headless: true,
-      isolated: true,
-    }) as unknown as BrowserManagerCrashHarness;
-    manager.isRestarting = true;
-    let ensured = 0;
-    manager.ensureBrowser = async () => {
-      ensured += 1;
-      return {
-        connected: true,
-        on: () => undefined,
-        close: async () => undefined,
-      };
-    };
-
-    await manager.handleBrowserCrash();
-    assert.strictEqual(ensured, 0);
-    assert.strictEqual(manager.isRestarting, true);
+    // No automatic restart happened — browser stays undefined until next ensureBrowser() call
+    assert.strictEqual(manager.browser, undefined);
   });
 });

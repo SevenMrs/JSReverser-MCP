@@ -7,11 +7,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type {ChildProcess} from 'node:child_process';
 
 import puppeteerExtra from 'puppeteer-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 
 import {StealthScripts2025, type StealthPreset, type StealthInjectionOptions} from './modules/stealth/index.js';
+import {Mutex} from './Mutex.js';
 import {logger} from './logger.js';
 import type {
   Browser,
@@ -244,7 +246,9 @@ export class BrowserManager {
   private config: BrowserManagerConfig;
   private stealthInjected = false;
   private crashCheckInterval?: NodeJS.Timeout;
-  private isRestarting = false;
+  private launchedByUs = false;
+  private browserProcess?: ChildProcess;
+  private readonly ensureBrowserMutex = new Mutex();
 
   private constructor(config: BrowserManagerConfig) {
     const remoteDebuggingUrl = config.remoteDebuggingUrl;
@@ -288,17 +292,22 @@ export class BrowserManager {
    * Ensure browser is connected and running
    */
   async ensureBrowser(): Promise<Browser> {
-    if (this.browser?.connected) {
-      return this.browser;
-    }
+    const guard = await this.ensureBrowserMutex.acquire();
+    try {
+      if (this.browser?.connected) {
+        return this.browser;
+      }
 
-    // If we have a remote debugging URL, connect to existing browser
-    if (this.config.browserURL || this.config.wsEndpoint || this.config.remoteDebuggingUrl) {
-      return this.connectToRemoteBrowser();
-    }
+      // If we have a remote debugging URL, connect to existing browser
+      if (this.config.browserURL || this.config.wsEndpoint || this.config.remoteDebuggingUrl) {
+        return await this.connectToRemoteBrowser();
+      }
 
-    // Otherwise launch a new browser
-    return this.launchBrowser();
+      // Otherwise launch a new browser
+      return await this.launchBrowser();
+    } finally {
+      guard.dispose();
+    }
   }
 
   /**
@@ -332,6 +341,8 @@ export class BrowserManager {
       }
 
       this.browser = await puppeteer.connect(connectOptions);
+      this.launchedByUs = false;
+      this.browserProcess = undefined;
       logger('Connected to remote browser');
 
       // Set up crash detection
@@ -421,6 +432,8 @@ export class BrowserManager {
         acceptInsecureCerts: this.config.acceptInsecureCerts,
         handleDevToolsAsPage: true,
       });
+      this.launchedByUs = true;
+      this.browserProcess = this.browser.process() ?? undefined;
 
       logger('Browser launched successfully');
 
@@ -464,65 +477,40 @@ export class BrowserManager {
   }
 
   /**
-   * Set up crash detection and auto-restart
+   * Set up disconnect detection and cleanup.
+   * Does NOT auto-restart — the next tool call will lazily
+   * reconnect/relaunch via ensureBrowser().
    */
   private setupCrashDetection(): void {
     if (!this.browser) return;
 
-    // Clear any existing interval
     if (this.crashCheckInterval) {
       clearInterval(this.crashCheckInterval);
+      this.crashCheckInterval = undefined;
     }
 
-    // Listen for disconnect events
+    const currentBrowser = this.browser;
     this.browser.on('disconnected', () => {
-      logger('Browser disconnected');
-      if (!this.isRestarting) {
-        void this.handleBrowserCrash();
+      // Ignore stale events from a previously replaced browser
+      if (this.browser !== currentBrowser) return;
+
+      logger('Browser disconnected — will reconnect on next tool call');
+      this.browser = undefined;
+      this.stealthInjected = false;
+      this.launchedByUs = false;
+      if (this.browserProcess) {
+        try {
+          this.browserProcess.kill('SIGKILL');
+        } catch {
+          // already dead
+        }
+        this.browserProcess = undefined;
+      }
+      if (this.crashCheckInterval) {
+        clearInterval(this.crashCheckInterval);
+        this.crashCheckInterval = undefined;
       }
     });
-
-    // Periodically check if browser is still connected
-    this.crashCheckInterval = setInterval(() => {
-      if (this.browser && !this.browser.connected && !this.isRestarting) {
-        logger('Browser connection lost, attempting restart');
-        void this.handleBrowserCrash();
-      }
-    }, 5000); // Check every 5 seconds
-  }
-
-  /**
-   * Handle browser crash by attempting to restart
-   */
-  private async handleBrowserCrash(): Promise<void> {
-    if (this.isRestarting) return;
-
-    this.isRestarting = true;
-    logger('Attempting to restart browser after crash');
-
-    try {
-      // Clean up old browser instance
-      if (this.browser) {
-        try {
-          await this.browser.close();
-        } catch (err) {
-          // Ignore errors when closing crashed browser
-          logger('Error closing crashed browser:', err);
-        }
-        this.browser = undefined;
-      }
-
-      // Wait a bit before restarting
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      // Restart browser
-      await this.ensureBrowser();
-      logger('Browser restarted successfully');
-    } catch (error) {
-      logger('Failed to restart browser:', error);
-    } finally {
-      this.isRestarting = false;
-    }
   }
 
   /**
@@ -617,27 +605,50 @@ export class BrowserManager {
     await this.ensureBrowser();
   }
 
+  forceKillProcess(): void {
+    if (this.launchedByUs && this.browserProcess) {
+      try {
+        this.browserProcess.kill('SIGKILL');
+      } catch {
+        // already dead
+      }
+      this.browserProcess = undefined;
+    }
+  }
+
   /**
    * Close the browser and clean up resources
    */
   async close(): Promise<void> {
-    // Clear crash detection interval
-    if (this.crashCheckInterval) {
-      clearInterval(this.crashCheckInterval);
-      this.crashCheckInterval = undefined;
-    }
-
-    // Close browser
-    if (this.browser) {
-      try {
-        await this.browser.close();
-        logger('Browser closed successfully');
-      } catch (error) {
-        logger('Error closing browser:', error);
+    const guard = await this.ensureBrowserMutex.acquire();
+    try {
+      // Clear crash detection interval
+      if (this.crashCheckInterval) {
+        clearInterval(this.crashCheckInterval);
+        this.crashCheckInterval = undefined;
       }
-      this.browser = undefined;
-    }
 
-    this.stealthInjected = false;
+      // Close browser
+      if (this.browser) {
+        try {
+          if (this.launchedByUs) {
+            await this.browser.close();
+            logger('Browser closed successfully');
+          } else {
+            this.browser.disconnect();
+            logger('Browser disconnected successfully');
+          }
+        } catch (error) {
+          logger('Error closing browser:', error);
+        }
+        this.browser = undefined;
+      }
+
+      this.forceKillProcess();
+      this.launchedByUs = false;
+      this.stealthInjected = false;
+    } finally {
+      guard.dispose();
+    }
   }
 }
