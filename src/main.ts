@@ -7,8 +7,8 @@
 import './polyfill.js';
 
 import type {Channel} from './browser.js';
-import {resolveAutoConnectTarget} from './browser.js';
-import {parseArguments} from './cli.js';
+import {ensureBrowserConnected, ensureBrowserLaunched, resolveAutoConnectTarget} from './browser.js';
+import {executeKnowledgeCliCommand, parseArguments} from './cli.js';
 import {features} from './features.js';
 import {loadIssueDescriptions} from './issue-descriptions.js';
 import {logger, saveLogsToFile} from './logger.js';
@@ -23,12 +23,14 @@ import {
   SetLevelRequestSchema,
 } from './third_party/index.js';
 import * as jshookAnalyzerTools from './tools/analyzer.js';
+import * as advisorTools from './tools/advisor.js';
 import * as browserSessionTools from './tools/browser-session.js';
 import {initBrowserSessionTools} from './tools/browser-session.js';
 import {ToolCategory} from './tools/categories.js';
 import * as jshookCollectorTools from './tools/collector.js';
 import * as consoleTools from './tools/console.js';
 import * as debuggerTools from './tools/debugger.js';
+import * as diagnosticsTools from './tools/diagnostics.js';
 import * as jshookDomTools from './tools/dom.js';
 import * as frameTools from './tools/frames.js';
 import * as jshookHookTools from './tools/hook.js';
@@ -40,9 +42,13 @@ import {getJSHookRuntime, disposeJSHookRuntime, disposeAllJSHookRuntimes} from '
 import * as screenshotTools from './tools/screenshot.js';
 import * as scriptTools from './tools/script.js';
 import * as jshookStealthTools from './tools/stealth.js';
+import * as orchestratorTools from './tools/orchestrator.js';
+import * as taskTools from './tools/task.js';
+import * as taskManagerTools from './tools/task-manager.js';
 import type {ToolDefinition} from './tools/ToolDefinition.js';
 import {ToolRegistry} from './tools/ToolRegistry.js';
 import * as websocketTools from './tools/websocket.js';
+import * as workflowTools from './tools/workflows.js';
 import {ErrorCodes, formatError} from './utils/errors.js';
 import {TokenBudgetManager} from './utils/TokenBudgetManager.js';
 import {ToolExecutionScheduler} from './utils/ToolExecutionScheduler.js';
@@ -53,6 +59,10 @@ const VERSION = '2.0.3';
 // x-release-please-end
 
 export const args = parseArguments(VERSION);
+
+if (await executeKnowledgeCliCommand(args)) {
+  process.exit(0);
+}
 
 const logFile = args.logFile ? saveLogsToFile(args.logFile) : undefined;
 
@@ -189,7 +199,7 @@ async function disposeAllSessionContexts(): Promise<void> {
 
 const logDisclaimers = () => {
   console.error(
-    `chrome-devtools-mcp exposes content of the browser instance to the MCP clients allowing them to inspect,
+    `JSReverser-MCP exposes content of the browser instance to the MCP clients allowing them to inspect,
 debug, and modify any data in the browser or DevTools.
 Avoid sharing sensitive or personal information that you do not want to share with MCP clients.`,
   );
@@ -336,12 +346,17 @@ function asTools(module: object): ToolDefinition[] {
 const toolSources: Array<{source: string; tools: ToolDefinition[]}> = [
   {source: 'console', tools: asTools(consoleTools)},
   {source: 'debugger', tools: asTools(debuggerTools)},
+  {source: 'diagnostics', tools: asTools(diagnosticsTools)},
+  {source: 'advisor', tools: asTools(advisorTools)},
   {source: 'frames', tools: asTools(frameTools)},
   {source: 'network', tools: asTools(networkTools)},
   {source: 'pages', tools: asTools(pagesTools)},
   {source: 'browserSession', tools: asTools(browserSessionTools)},
   {source: 'screenshot', tools: asTools(screenshotTools)},
   {source: 'script', tools: asTools(scriptTools)},
+  {source: 'orchestrator', tools: asTools(orchestratorTools)},
+  {source: 'task', tools: asTools(taskTools)},
+  {source: 'taskManager', tools: asTools(taskManagerTools)},
   {source: 'jshookCollector', tools: asTools(jshookCollectorTools)},
   {source: 'jshookAnalyzer', tools: asTools(jshookAnalyzerTools)},
   {source: 'jshookHook', tools: asTools(jshookHookTools)},
@@ -350,6 +365,7 @@ const toolSources: Array<{source: string; tools: ToolDefinition[]}> = [
   {source: 'jshookPage', tools: asTools(jshookPageTools)},
   {source: 'jshookRebuild', tools: asTools(jshookRebuildTools)},
   {source: 'websocket', tools: asTools(websocketTools)},
+  {source: 'workflow', tools: asTools(workflowTools)},
 ];
 
 const tools = toolSources.flatMap((entry) =>

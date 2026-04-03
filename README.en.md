@@ -1,9 +1,25 @@
-# JS Reverse MCP
+# JSReverser-MCP
 
 [中文 README](README.md)
 
 An MCP server that standardizes frontend JavaScript reverse-engineering workflows.
 The goal is not just page debugging. It is to connect page observation, runtime sampling, local reproduction, environment patching, and evidence capture into one reusable workflow.
+
+## First-run recommendation
+
+For a first successful run, use this order:
+
+1. Start the server
+2. Run `--doctor` or `diagnose_environment`
+3. Run `check_browser_health`
+4. Then continue with `list_pages`, `network_request`, and `list_scripts`
+
+This catches the most common setup issues early:
+
+- Node / build problems
+- browser connectivity problems
+- AI provider misconfiguration
+- artifacts directory issues
 
 ## Core Methodology
 
@@ -27,6 +43,16 @@ In practice, that means:
 ## Indexed Cases
 
 The following parameter chains already have public in-repo entry points:
+
+### parameter blueprint knowledge base
+
+- Main entry: [docs/knowledge/parameter-blueprints/](docs/knowledge/parameter-blueprints/)
+- Template: [docs/reference/parameter-blueprint-template.md](docs/reference/parameter-blueprint-template.md)
+- Contribution guide: [docs/guides/parameter-workflow-contribution.md](docs/guides/parameter-workflow-contribution.md)
+- Note: blueprint is the main asset; `workflow.md` is only one execution-oriented file inside a blueprint
+- CLI:
+  - `node build/src/index.js --list-parameter-workflows`
+  - `node build/src/index.js --show-parameter-workflow jd-h5st`
 
 - JD `h5st`
   - Index: [scripts/cases/README.md](scripts/cases/README.md)
@@ -71,7 +97,7 @@ Use lightweight observation before stepping into paused debugging.
 
 Use paused debugging only when hooks are not enough.
 
-- `set_breakpoint`
+- `breakpoint` — unified breakpoint management with `set` / `remove` / `list`
 - `set_breakpoint_on_text`
 - `resume`
 - `pause`
@@ -81,20 +107,75 @@ Use paused debugging only when hooks are not enough.
 
 Locate the target request and identify what triggers it.
 
-- `list_network_requests`
-- `get_network_request`
+- `network_request` — unified request inspection with `action=list` and `action=get`
 - `get_request_initiator`
-- `break_on_xhr`
+- `xhr_breakpoint` — unified XHR / Fetch breakpoint management with `action=set` and `action=remove`
 
 ### Page State and Runtime Checks
 
 Inspect browser state, logs, and storage dependencies.
 
 - `check_browser_health`
-- `list_console_messages`
+- `diagnose_environment`
+- `console_message` — unified console inspection with `action=list` and `action=get`
 - `get_storage`
 - `evaluate_script`
 - `search_in_sources`
+
+### Stage Guidance and Next-Step Advice
+
+If you do not want to rely on an external skill/playbook, start with:
+
+- `recommend_next_step`
+- `explain_reverse_stage`
+
+### Task Initialization and State Management
+
+For durable task artifacts and resumable work:
+
+- `start_reverse_task`
+- `create_reverse_task_from_request`: create a reverse task directly from one captured network request, including target request, page URL, candidate scripts, and initial task context
+- **Use `manage_reverse_task` as the default entry** for all list / get / summarize / progress / update / timeline / archive / restore / search / tag / prune / compare task flows.
+- `manage_reverse_task`: aggregated reverse-task entry for reverse-task lifecycle and lookup flows
+  - responses now include `agentGuidance` with `status / summary / recommendedNextAction / recommendedTool / recommendedParams / confidence / resumeHint`
+  - `action: "list"`
+  - `action: "get"`
+  - `action: "summarize"`
+  - `action: "progress"`
+  - `action: "update"`
+  - `action: "timeline"`
+  - `action: "archive" / "restore"`
+  - `action: "search"`
+  - `action: "tag"`
+  - `action: "prune"`
+  - `action: "compare"`
+- `orchestrate_reverse_task`: high-level orchestration entry that syncs task state, returns the next-step plan, and can also run it directly with `execute=true`, persist a checkpoint, and continue from it with `resume=true`; failures now include recovery guidance, step-level controls are available through `skipSteps`, `fromStep`, and `onlySteps`, and `strategy` can switch between `observe-first`, `rebuild-first`, `env-fix`, `artifact-sync`, and `evidence-only`
+- Task CLI shortcuts:
+  - `--manageReverseTask list`
+  - `--manageReverseTask get --taskId <taskId>`
+  - `--manageReverseTask summarize --taskId <taskId>`
+  - `--manageReverseTask progress --taskId <taskId>`
+  - `--manageReverseTask search --query sign --tag jd`
+  - `--manageReverseTask tag --taskId <taskId> --tags jd,blocked`
+  - `--manageReverseTask archive --taskId <taskId>`
+  - `--manageReverseTask restore --taskId <taskId>`
+  - `--manageReverseTask compare --taskId <taskId> --otherTaskId <otherTaskId>`
+  - `--manageReverseTask prune --pruneOlderThanDays 7`
+  - `--orchestrateReverseTask <taskId>`
+  - `--orchestrateReverseTask <taskId> --execute --resume`
+  - `--orchestrateReverseTask <taskId> --strategy env-fix`
+  - `--orchestrateReverseTask <taskId> --execute --stopOnError=false`
+  - `--orchestrateReverseTask <taskId> --execute --executionOverrides '{"inject_hook":{"status":"ok","result":"done"}}'`
+- See [docs/guides/reverse-task-orchestration.md](docs/guides/reverse-task-orchestration.md) for the CLI cheatsheet, checkpoint behavior, failure classification table, and how it works with `codex --resume`.
+
+Notes:
+
+- Some page-scoped tools now accept an explicit `pageIdx`; when omitted, they still use the page selected via `select_page`
+- `navigate_page` and `evaluate_script` also support explicit `pageIdx`
+- `list_scripts`, `get_script_source`, `find_in_script`, `search_in_sources`, `get_storage`, and `get_request_initiator` also support explicit `pageIdx`
+- `breakpoint`, `set_breakpoint_on_text`, `pause`, `resume`, `step_over`, `step_into`, `step_out`, `xhr_breakpoint`, `trace_function`, and `hook_function` also support explicit `pageIdx`
+- `console_message` uses `targetPageIdx` for explicit page targeting so it does not conflict with result pagination `pageIdx`
+- `network_request` and the WebSocket tools also use `targetPageIdx` when you need explicit browser-page targeting
 
 ### WebSocket Inspection
 
@@ -109,8 +190,10 @@ Useful for long-lived connections, streaming flows, and binary frames.
 Bring browser evidence back to a local Node workflow.
 
 - `export_rebuild_bundle`
-- `diff_env_requirements`
-- `record_reverse_evidence`
+- `diff_env_requirements` — now also returns `patchSuggestions` with minimal environment shim snippets
+- `get_rebuild_health_report` — aggregates current stage, env blockers, first divergence, `patchSuggestions`, and `evidenceAggregates`
+- `manage_reverse_task`, `orchestrate_reverse_task`, and `get_rebuild_health_report` now expose a shared `agentGuidance` block so models can continue with less prompt-side interpretation
+- `record_reverse_evidence`: persist key hook / network / script observations into task artifacts so later summarize / progress / orchestration steps can reuse them. Summary/query responses now also expose deduped `evidenceAggregates` for top URLs, top functions, and env blockers.
 
 ### Page Automation
 
@@ -133,10 +216,7 @@ Once code and runtime evidence are available:
 
 ### Session and Login-State Reuse
 
-- `save_session_state`
-- `restore_session_state`
-- `dump_session_state`
-- `load_session_state`
+- `session_state` — unified snapshot management with `save` / `restore` / `list` / `delete` / `dump` / `load`
 
 For full parameter details, see [docs/reference/tool-reference.md](docs/reference/tool-reference.md).
 For workflow-oriented tool selection, see [docs/reference/reverse-workflow.md](docs/reference/reverse-workflow.md).
@@ -151,126 +231,67 @@ Currently supported providers:
 - `gemini`
 
 The real configuration surface is environment variables.
-When launched from an MCP client, prefer passing them via the MCP server `env` block.
-Use `.env` mainly when you run `node build/src/index.js` or `npm run start` directly from the project root.
+Whether you start from source or via `npx jsreverser-mcp@latest`, **the env values belong to the MCP server process**.
 
-Example:
+Minimal example:
 
 ```toml
-[mcp_servers.js-reverse]
-command = "node"
-args = ["/ABSOLUTE/PATH/JSReverser-MCP/build/src/index.js"]
+[mcp_servers.jsreverser-mcp]
+command = "npx"
+args = ["-y", "jsreverser-mcp@latest"]
 
-[mcp_servers.js-reverse.env]
-DEFAULT_LLM_PROVIDER = "anthropic"
-ANTHROPIC_API_KEY = "your_key"
-ANTHROPIC_MODEL = "claude-3-5-sonnet-20241022"
+[mcp_servers.jsreverser-mcp.env]
+DEFAULT_LLM_PROVIDER = "openai"
+OPENAI_API_KEY = "your_key"
+OPENAI_MODEL = "gpt-4o"
 ```
 
-If you start the project locally from the repository root, you can also use `.env`:
+If you use an OpenAI-compatible model, add `OPENAI_BASE_URL`.
 
-```bash
-DEFAULT_LLM_PROVIDER=gemini
+Full client examples and detailed configuration are documented in:
 
-# OpenAI
-OPENAI_API_KEY=your_key
-OPENAI_MODEL=gpt-4o
-OPENAI_BASE_URL=
+- [docs/guides/client-configuration.md](docs/guides/client-configuration.md)
+- [docs/guides/getting-started.md](docs/guides/getting-started.md)
+- [docs/guides/parameter-workflow-contribution.md](docs/guides/parameter-workflow-contribution.md)
 
-# Anthropic
-ANTHROPIC_API_KEY=your_key
-ANTHROPIC_MODEL=claude-3-5-sonnet-20241022
-ANTHROPIC_BASE_URL=
+## Task and Workflow Docs
 
-# Gemini
-GEMINI_API_KEY=your_key
-GEMINI_MODEL=gemini-2.0-flash-exp
+Detailed task layout, execution flow, environment-patching boundaries, and safety rules live in:
 
-# Optional Gemini CLI fallback
-GEMINI_CLI_PATH=gemini-cli
-```
-
-Notes:
-
-- `DEFAULT_LLM_PROVIDER` selects the default provider.
-- `gemini` supports two modes: API mode when `GEMINI_API_KEY` is present, or CLI mode via `GEMINI_CLI_PATH`.
-- `openai` and `anthropic` require their own API keys.
-
-## Standard Task Layout
-
-Task directories use:
-
-- `artifacts/tasks/_TEMPLATE/`
-- `artifacts/tasks/<task-id>/`
-
-Recommended structure:
-
-- `task.json`
-- `runtime-evidence.jsonl`
-- `network.jsonl`
-- `scripts.jsonl`
-- `env/env.js`
-- `env/polyfills.js`
-- `env/entry.js`
-- `env/capture.json`
-- `run/`
-- `report.md`
-
-Responsibility boundaries:
-
-- `env.js`
-  - Minimal host objects and shims
-- `polyfills.js`
-  - Proxy diagnostics, `watch`, `safeFunction`, `makeFunction`
-- `entry.js`
-  - Runtime entry, target script loading, and first-divergence output
-
-## Standard Execution Flow
-
-Recommended flow:
-
-1. Page observation
-2. Runtime sampling
-3. Evidence capture
-4. Local rebuild
-5. Environment patching
-6. First-divergence analysis
-7. Pure extraction only after `env-pass`
-
-Default rules:
-
-- Do not guess the environment before collecting browser evidence.
-- Do not simulate the whole browser at once.
-- Do not commit real task directories directly.
-
-## Parameter Retention and Safety Boundary
-
-Recommended lookup order:
-
-1. Local task artifacts first
-   - `artifacts/tasks/<task-id>/`
-2. Abstract case scripts second
-   - `scripts/cases/*`
-3. Create from templates if still missing
-   - [docs/reference/parameter-methodology-template.md](docs/reference/parameter-methodology-template.md)
-   - [docs/reference/parameter-site-mapping-template.md](docs/reference/parameter-site-mapping-template.md)
-
-Safety boundary:
-
-- Cases only keep abstract methodology and workflow.
-- Real task directories stay local by default.
-- Sensitive values must be sanitized before sharing.
-- Git only tracks `_TEMPLATE` by default.
-
-See:
-
-- [docs/reference/case-safety-policy.md](docs/reference/case-safety-policy.md)
+- [docs/knowledge/parameter-blueprints/](docs/knowledge/parameter-blueprints/)
+- [docs/reference/reverse-workflow.md](docs/reference/reverse-workflow.md)
 - [docs/reference/reverse-artifacts.md](docs/reference/reverse-artifacts.md)
 - [docs/reference/env-patching.md](docs/reference/env-patching.md)
+- [docs/reference/case-safety-policy.md](docs/reference/case-safety-policy.md)
+- `reverse-update-prompt-template`
+- `reverse-report-template`
+
+## Default artifacts location
+
+- **Running from source checkout**: defaults to `<repo>/artifacts/tasks`
+- **Running via `npx -y jsreverser-mcp@latest`**: defaults to  
+  `~/.local/state/jsreverser-mcp/artifacts/tasks`
+- Override with:
+
+```bash
+export JSREVERSER_ARTIFACTS_DIR=/your/path/artifacts/tasks
+```
 
 ## 3-Minute Quick Start
 
-### 1) Install and build
+### 1) Fastest launch path
+
+```bash
+npx -y jsreverser-mcp@latest
+```
+
+If you want a startup self-check first:
+
+```bash
+npx -y jsreverser-mcp@latest --doctor
+```
+
+### 2) If you want to run from source
 
 ```bash
 npm install
@@ -283,39 +304,53 @@ Build entry:
 build/src/index.js
 ```
 
-### 2) Start with the simplest command
-
-```bash
-npm run start
-```
-
 ### 3) Configure your MCP client
 
 Minimal examples:
 
-#### Claude Code
+#### Claude Code (`npx`)
 
 ```bash
-claude mcp add js-reverse node /ABSOLUTE/PATH/JSReverser-MCP/build/src/index.js
+claude mcp add jsreverser-mcp npx -y jsreverser-mcp@latest
 ```
 
-#### Cursor
+#### Claude Code (source)
+
+```bash
+claude mcp add jsreverser-mcp node /ABSOLUTE/PATH/JSReverser-MCP/build/src/index.js
+```
+
+#### Cursor (`npx`)
+
+- Command: `npx`
+- Args: `["-y", "jsreverser-mcp@latest"]`
+
+#### Cursor (source)
 
 - Command: `node`
 - Args: `[/ABSOLUTE/PATH/JSReverser-MCP/build/src/index.js]`
 
-#### Codex
+#### Codex (`npx`)
 
 ```toml
-[mcp_servers.js-reverse]
+[mcp_servers.jsreverser-mcp]
+command = "npx"
+args = ["-y", "jsreverser-mcp@latest"]
+```
+
+#### Codex (source)
+
+```toml
+[mcp_servers.jsreverser-mcp]
 command = "node"
 args = ["/ABSOLUTE/PATH/JSReverser-MCP/build/src/index.js"]
 ```
 
-If you need to attach to an already running browser, continue with:
+See the guides for full details:
 
-- [docs/guides/browser-connection.md](docs/guides/browser-connection.md)
-- [docs/guides/client-configuration.md](docs/guides/client-configuration.md)
+- Quick start: [docs/guides/getting-started.md](docs/guides/getting-started.md)
+- Browser connection: [docs/guides/browser-connection.md](docs/guides/browser-connection.md)
+- Client configuration: [docs/guides/client-configuration.md](docs/guides/client-configuration.md)
 
 ## Documentation Entry Points
 
@@ -329,29 +364,14 @@ That entry will further route you to:
 - [docs/reference/reverse-workflow.md](docs/reference/reverse-workflow.md)
 - [docs/reference/pure-extraction.md](docs/reference/pure-extraction.md) when you are already in the post-`env-pass` stage
 
-### Guides
+Common entry points:
 
 - [docs/guides/getting-started.md](docs/guides/getting-started.md)
 - [docs/guides/browser-connection.md](docs/guides/browser-connection.md)
 - [docs/guides/client-configuration.md](docs/guides/client-configuration.md)
-- [docs/reference/reverse-workflow.md](docs/reference/reverse-workflow.md)
-- [docs/reference/env-patching.md](docs/reference/env-patching.md)
-
-### Reference
-
 - [docs/reference/reverse-bootstrap.md](docs/reference/reverse-bootstrap.md)
-- [docs/reference/reverse-task-index.md](docs/reference/reverse-task-index.md)
 - [docs/reference/tool-reference.md](docs/reference/tool-reference.md)
-- [docs/reference/tool-io-contract.md](docs/reference/tool-io-contract.md)
 - [docs/reference/reverse-artifacts.md](docs/reference/reverse-artifacts.md)
-
-### Templates and Supporting Docs
-
-- [docs/reference/reverse-update-prompt-template.md](docs/reference/reverse-update-prompt-template.md)
-- [docs/reference/reverse-report-template.md](docs/reference/reverse-report-template.md)
-- [docs/reference/algorithm-upgrade-template.md](docs/reference/algorithm-upgrade-template.md)
-- [docs/reference/parameter-methodology-template.md](docs/reference/parameter-methodology-template.md)
-- [docs/reference/parameter-site-mapping-template.md](docs/reference/parameter-site-mapping-template.md)
 
 ## Development and Test
 
@@ -374,7 +394,8 @@ This project references the following upstream projects during design and implem
 Actual licenses such as MIT should be checked in the corresponding upstream repositories.
 
 - https://github.com/wuji66dde/jshook-skill
-- https://github.com/zhizhuodemao/js-reverse-mcp
+- https://github.com/NoOne-hub/JSReverser-MCP
+- https://github.com/ChromeDevTools/chrome-devtools-mcp
 
 ## License
 

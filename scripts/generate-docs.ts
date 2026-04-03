@@ -13,6 +13,7 @@ import {ToolCategory, labels} from '../build/src/tools/categories.js';
 import * as jshookCollectorTools from '../build/src/tools/collector.js';
 import * as consoleTools from '../build/src/tools/console.js';
 import * as debuggerTools from '../build/src/tools/debugger.js';
+import * as diagnosticsTools from '../build/src/tools/diagnostics.js';
 import * as jshookDomTools from '../build/src/tools/dom.js';
 import * as frameTools from '../build/src/tools/frames.js';
 import * as jshookHookTools from '../build/src/tools/hook.js';
@@ -23,7 +24,12 @@ import * as jshookRebuildTools from '../build/src/tools/rebuild.js';
 import * as screenshotTools from '../build/src/tools/screenshot.js';
 import * as scriptTools from '../build/src/tools/script.js';
 import * as jshookStealthTools from '../build/src/tools/stealth.js';
+import * as advisorTools from '../build/src/tools/advisor.js';
+import * as orchestratorTools from '../build/src/tools/orchestrator.js';
+import * as taskTools from '../build/src/tools/task.js';
+import * as taskManagerTools from '../build/src/tools/task-manager.js';
 import * as websocketTools from '../build/src/tools/websocket.js';
+import * as workflowTools from '../build/src/tools/workflows.js';
 
 const OUTPUT_PATH = './docs/reference/tool-reference.md';
 const README_PATH = './README.md';
@@ -45,6 +51,7 @@ function allTools(): ToolDef[] {
   const modules = [
     consoleTools,
     debuggerTools,
+    diagnosticsTools,
     frameTools,
     networkTools,
     pagesTools,
@@ -59,6 +66,11 @@ function allTools(): ToolDef[] {
     jshookDomTools,
     jshookPageTools,
     jshookRebuildTools,
+    advisorTools,
+    orchestratorTools,
+    taskTools,
+    taskManagerTools,
+    workflowTools,
   ];
   return modules.flatMap(m => Object.values(m).filter(isToolDef));
 }
@@ -124,7 +136,7 @@ function generateDocs(): void {
   }
 
   const categoryOrder = Object.values(ToolCategory);
-  let markdown = `<!-- AUTO GENERATED DO NOT EDIT - run 'npm run docs' to update-->\n\n# Chrome DevTools MCP Tool Reference\n\n> 快速按逆向目标查工具，请先看：[\`docs/reverse-task-index.md\`](./reverse-task-index.md)\n\n`;
+  let markdown = `<!-- AUTO GENERATED DO NOT EDIT - run 'npm run docs' to update-->\n\n# Chrome DevTools MCP Tool Reference\n\n> 快速按逆向目标查工具，请先看：[\`docs/reference/reverse-task-index.md\`](./reverse-task-index.md)\n\n`;
 
   for (const category of categoryOrder) {
     const toolsInCategory = categories.get(category) || [];
@@ -163,7 +175,7 @@ function generateDocs(): void {
     .map(([category, categoryTools]) => {
       const lines = [`- **${labels[category as ToolCategory]}** (${categoryTools.length} tools)`];
       for (const tool of categoryTools) {
-        lines.push(`  - [\`${tool.name}\`](docs/tool-reference.md#${tool.name.toLowerCase()})`);
+        lines.push(`  - [\`${tool.name}\`](docs/reference/tool-reference.md#${tool.name.toLowerCase()})`);
       }
       return lines.join('\n');
     })

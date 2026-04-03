@@ -11,7 +11,8 @@ import path from 'node:path';
 import {describe, it} from 'node:test';
 
 import {ReverseTaskStore} from '../../../src/reverse/ReverseTaskStore.js';
-import {diffEnvRequirements, exportRebuildBundle} from '../../../src/tools/rebuild.js';
+import {startReverseTask} from '../../../src/reverse/ReverseTaskBootstrap.js';
+import {diffEnvRequirements, exportRebuildBundle, getRebuildHealthReport} from '../../../src/tools/rebuild.js';
 import {getJSHookRuntime} from '../../../src/tools/runtime.js';
 
 interface ResponseShape {
@@ -37,7 +38,7 @@ function extractFirstJsonBlock(lines: string[]): Record<string, unknown> {
 
 describe('rebuild bridge tools', () => {
   it('exports a local rebuild bundle and prioritizes env patches from runtime errors', async () => {
-    const rootDir = await mkdtemp(path.join(tmpdir(), 'js-reverse-rebuild-'));
+    const rootDir = await mkdtemp(path.join(tmpdir(), 'jsreverser-mcp-rebuild-'));
     const runtime = getJSHookRuntime();
     const originalStore = runtime.reverseTaskStore;
     runtime.reverseTaskStore = new ReverseTaskStore({rootDir});
@@ -85,7 +86,106 @@ describe('rebuild bridge tools', () => {
       const diffJson = extractFirstJsonBlock(diffResponse.lines);
       assert.ok(Array.isArray(diffJson.missingCapabilities));
       assert.ok(Array.isArray(diffJson.nextPatches));
+      assert.ok(Array.isArray(diffJson.patchSuggestions));
       assert.strictEqual((diffJson.nextPatches as Array<Record<string, unknown>>)[0].capability, 'window');
+      assert.strictEqual((diffJson.patchSuggestions as Array<Record<string, unknown>>)[0].capability, 'window');
+      assert.ok(String((diffJson.patchSuggestions as Array<Record<string, unknown>>)[0].snippet).includes('globalThis.window = globalThis'));
+      assert.ok((diffJson.patchSuggestions as Array<Record<string, unknown>>).some((item) => item.capability === 'localStorage' && String(item.snippet).includes('globalThis.localStorage')));
+      assert.ok((diffJson.patchSuggestions as Array<Record<string, unknown>>).some((item) => item.capability === 'crypto' && String(item.snippet).includes('globalThis.crypto')));
+    } finally {
+      runtime.reverseTaskStore = originalStore;
+      await rm(rootDir, {recursive: true, force: true});
+    }
+  });
+
+  it('returns minimal patch suggestions for session and document style gaps', async () => {
+    const diffResponse = makeResponse();
+    await diffEnvRequirements.handler({
+      params: {
+        runtimeError: 'ReferenceError: document is not defined\nReferenceError: sessionStorage is not defined',
+        observedCapabilities: ['document', 'sessionStorage'],
+      },
+    } as Parameters<typeof diffEnvRequirements.handler>[0], diffResponse as unknown as Parameters<typeof diffEnvRequirements.handler>[1], {} as Parameters<typeof diffEnvRequirements.handler>[2]);
+
+    const diffJson = extractFirstJsonBlock(diffResponse.lines);
+    const patchSuggestions = diffJson.patchSuggestions as Array<Record<string, unknown>>;
+    assert.ok(patchSuggestions.some((item) => item.capability === 'document' && String(item.snippet).includes('globalThis.document')));
+    assert.ok(patchSuggestions.some((item) => item.capability === 'sessionStorage' && String(item.snippet).includes('globalThis.sessionStorage')));
+  });
+
+  it('builds rebuild health report from task summary, timeline, and evidence aggregates', async () => {
+    const rootDir = await mkdtemp(path.join(tmpdir(), 'jsreverser-mcp-rebuild-health-'));
+    const runtime = getJSHookRuntime();
+    const originalStore = runtime.reverseTaskStore;
+    runtime.reverseTaskStore = new ReverseTaskStore({rootDir});
+
+    try {
+      await startReverseTask(runtime.reverseTaskStore, {
+        taskId: 'task-health-001',
+        taskSlug: 'health-demo',
+        targetUrl: 'https://example.com/product',
+        goal: 'health report',
+        currentStage: 'Patch',
+        currentSummary: 'ReferenceError: window is not defined',
+        targetContext: {
+          targetRequest: {
+            method: 'POST',
+            url: 'https://example.com/api/sign',
+          },
+          candidateScripts: ['https://example.com/static/sign.js'],
+        },
+      });
+
+      const task = await runtime.reverseTaskStore.openTask({
+        taskId: 'task-health-001',
+        slug: 'health-demo',
+        targetUrl: 'https://example.com/product',
+        goal: 'health report',
+      });
+      await task.appendTimeline({
+        stage: 'patch',
+        action: 'rebuild_local',
+        status: 'error',
+        result: 'ReferenceError: window is not defined',
+      });
+      await task.appendLog('runtime-evidence', {
+        source: 'hook',
+        kind: 'hook-hit',
+        functionName: 'signPayload',
+        requestUrl: 'https://example.com/api/sign',
+        scriptUrl: 'https://example.com/static/sign.js',
+      });
+
+      const response = makeResponse();
+      await getRebuildHealthReport.handler({
+        params: {
+          taskId: 'task-health-001',
+          observedCapabilities: ['window', 'document', 'crypto'],
+        },
+      } as Parameters<typeof getRebuildHealthReport.handler>[0], response as unknown as Parameters<typeof getRebuildHealthReport.handler>[1], {} as Parameters<typeof getRebuildHealthReport.handler>[2]);
+
+      const payload = extractFirstJsonBlock(response.lines);
+      assert.strictEqual(payload.currentStage, 'Patch');
+      assert.strictEqual(payload.status, 'active');
+      assert.strictEqual(payload.currentSummary, 'ReferenceError: window is not defined');
+      assert.deepStrictEqual(payload.missingCapabilities, ['window']);
+      assert.ok(Array.isArray(payload.patchSuggestions));
+      assert.ok((payload.patchSuggestions as Array<Record<string, unknown>>).some((item) => item.capability === 'window'));
+      assert.strictEqual((payload.firstDivergence as Record<string, unknown>).action, 'rebuild_local');
+      assert.ok(String(payload.recommendedNextAction).includes('最小补环境'));
+      const guidance = payload.agentGuidance as Record<string, unknown>;
+      assert.strictEqual(guidance.recommendedTool, 'diff_env_requirements');
+      assert.deepStrictEqual(guidance.recommendedParams, {
+        runtimeError: 'ReferenceError: window is not defined',
+        observedCapabilities: ['window', 'document', 'crypto'],
+      });
+      assert.ok(String(guidance.resumeHint).includes('get_rebuild_health_report'));
+      const evidenceAggregates = payload.evidenceAggregates as Record<string, unknown>;
+      const topFunctions = evidenceAggregates.topFunctions as Array<Record<string, unknown>>;
+      const links = evidenceAggregates.links as Record<string, unknown>;
+      assert.strictEqual(topFunctions[0]?.value, 'signPayload');
+      assert.ok(Array.isArray(links.requestToFunctions));
+      assert.ok((links.requestToFunctions as Array<Record<string, unknown>>).some((item) => item.url === 'https://example.com/api/sign'));
     } finally {
       runtime.reverseTaskStore = originalStore;
       await rm(rootDir, {recursive: true, force: true});
@@ -93,7 +193,7 @@ describe('rebuild bridge tools', () => {
   });
 
   it('auto-generates a rebuild bundle from observed page evidence and task logs', async () => {
-    const rootDir = await mkdtemp(path.join(tmpdir(), 'js-reverse-rebuild-auto-'));
+    const rootDir = await mkdtemp(path.join(tmpdir(), 'jsreverser-mcp-rebuild-auto-'));
     const runtime = getJSHookRuntime();
     const originalStore = runtime.reverseTaskStore;
     const originals = {
@@ -174,7 +274,7 @@ describe('rebuild bridge tools', () => {
   });
 
   it('filters auto-generated evidence by target keywords instead of logging unrelated page noise', async () => {
-    const rootDir = await mkdtemp(path.join(tmpdir(), 'js-reverse-rebuild-filtered-'));
+    const rootDir = await mkdtemp(path.join(tmpdir(), 'jsreverser-mcp-rebuild-filtered-'));
     const runtime = getJSHookRuntime();
     const originalStore = runtime.reverseTaskStore;
     const originals = {
@@ -270,7 +370,7 @@ describe('rebuild bridge tools', () => {
   });
 
   it('matches weird targets through function names and action descriptions without relying on obvious parameter names', async () => {
-    const rootDir = await mkdtemp(path.join(tmpdir(), 'js-reverse-rebuild-function-target-'));
+    const rootDir = await mkdtemp(path.join(tmpdir(), 'jsreverser-mcp-rebuild-function-target-'));
     const runtime = getJSHookRuntime();
     const originalStore = runtime.reverseTaskStore;
     const originals = {
