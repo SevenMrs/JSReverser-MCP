@@ -21,7 +21,7 @@ interface ProcessLike {
 }
 
 interface PageLike {
-  resize(): Promise<void>;
+  setViewport(): Promise<void>;
 }
 
 interface BrowserLike {
@@ -89,7 +89,7 @@ describe('browser.ts mocked', () => {
         stdout: {pipe: () => undefined},
       }),
       pages: async () => [{
-        resize: async () => {
+        setViewport: async () => {
           resized += 1;
         },
       } satisfies PageLike],

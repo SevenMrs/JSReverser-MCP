@@ -167,10 +167,9 @@ export async function launch(options: McpLaunchOptions): Promise<Browser> {
     }
     if (options.viewport) {
       const [page] = await browser.pages();
-      // @ts-expect-error internal API for now.
-      await page?.resize({
-        contentWidth: options.viewport.width,
-        contentHeight: options.viewport.height,
+      await page?.setViewport({
+        width: options.viewport.width,
+        height: options.viewport.height,
       });
     }
     return browser;
@@ -446,10 +445,9 @@ export class BrowserManager {
       if (this.config.viewport) {
         const [page] = await launchedBrowser.pages();
         if (page) {
-          // @ts-expect-error internal API for now.
-          await page.resize({
-            contentWidth: this.config.viewport.width,
-            contentHeight: this.config.viewport.height,
+              await page.setViewport({
+            width: this.config.viewport.width,
+            height: this.config.viewport.height,
           });
         }
       }
