@@ -4,17 +4,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type {ChildProcess} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type {ChildProcess} from 'node:child_process';
 
 import puppeteerExtra from 'puppeteer-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 
+import {logger} from './logger.js';
 import {StealthScripts2025, type StealthPreset, type StealthInjectionOptions} from './modules/stealth/index.js';
 import {Mutex} from './Mutex.js';
-import {logger} from './logger.js';
 import type {
   Browser,
   ChromeReleaseChannel,
@@ -22,8 +22,6 @@ import type {
   Target,
 } from './third_party/index.js';
 import {puppeteer} from './third_party/index.js';
-
-let browserManager: BrowserManager | undefined;
 
 function makeTargetFilter() {
   const ignoredPrefixes = new Set([
@@ -242,6 +240,8 @@ export interface BrowserManagerConfig {
  * with support for stealth injection, crash detection, and auto-restart.
  */
 export class BrowserManager {
+  private static defaultInstance?: BrowserManager;
+
   private browser?: Browser;
   private config: BrowserManagerConfig;
   private stealthInjected = false;
@@ -249,8 +249,9 @@ export class BrowserManager {
   private launchedByUs = false;
   private browserProcess?: ChildProcess;
   private readonly ensureBrowserMutex = new Mutex();
+  private onDisconnectCallback?: () => void;
 
-  private constructor(config: BrowserManagerConfig) {
+  constructor(config: BrowserManagerConfig) {
     const remoteDebuggingUrl = config.remoteDebuggingUrl;
     this.config = {
       headless: false,
@@ -267,24 +268,24 @@ export class BrowserManager {
    * Get the singleton instance of BrowserManager
    */
   static getInstance(config?: BrowserManagerConfig): BrowserManager {
-    if (!browserManager) {
+    if (!BrowserManager.defaultInstance) {
       if (!config) {
         throw new Error('BrowserManager must be initialized with config on first call');
       }
-      browserManager = new BrowserManager(config);
+      BrowserManager.defaultInstance = new BrowserManager(config);
     }
-    return browserManager;
+    return BrowserManager.defaultInstance;
   }
 
   /**
    * Reset the singleton instance (useful for testing)
    */
   static resetInstance(): void {
-    if (browserManager) {
-      browserManager.close().catch(err => {
+    if (BrowserManager.defaultInstance) {
+      BrowserManager.defaultInstance.close().catch(err => {
         logger('Error closing browser during reset:', err);
       });
-      browserManager = undefined;
+      BrowserManager.defaultInstance = undefined;
     }
   }
 
@@ -510,6 +511,8 @@ export class BrowserManager {
         clearInterval(this.crashCheckInterval);
         this.crashCheckInterval = undefined;
       }
+      // Notify owner (BrowserSession) of disconnect
+      this.onDisconnectCallback?.();
     });
   }
 
@@ -587,6 +590,13 @@ export class BrowserManager {
       'performanceNoise',
       'overrideScreen',
     ];
+  }
+
+  /**
+   * Register a callback invoked when the browser unexpectedly disconnects.
+   */
+  setOnDisconnect(callback: () => void): void {
+    this.onDisconnectCallback = callback;
   }
 
   /**

@@ -2,9 +2,14 @@
 
 # Chrome DevTools MCP Tool Reference
 
-> 快速按逆向目标查工具，请先看：[`docs/reference/reverse-task-index.md`](./reverse-task-index.md)
+> 快速按逆向目标查工具，请先看：[`docs/reverse-task-index.md`](./reverse-task-index.md)
 
-- **[Navigation automation](#navigation-automation)** (18 tools)
+- **[Navigation automation](#navigation-automation)** (23 tools)
+  - [`browser_connect`](#browser_connect)
+  - [`browser_disconnect`](#browser_disconnect)
+  - [`browser_launch`](#browser_launch)
+  - [`browser_list`](#browser_list)
+  - [`browser_select`](#browser_select)
   - [`check_browser_health`](#check_browser_health)
   - [`click_element`](#click_element)
   - [`delete_session_state`](#delete_session_state)
@@ -30,13 +35,15 @@
   - [`get_websocket_messages`](#get_websocket_messages)
   - [`list_network_requests`](#list_network_requests)
   - [`list_websocket_connections`](#list_websocket_connections)
-- **[Debugging](#debugging)** (5 tools)
+- **[Debugging](#debugging)** (7 tools)
   - [`evaluate_script`](#evaluate_script)
   - [`get_console_message`](#get_console_message)
   - [`inject_preload_script`](#inject_preload_script)
   - [`list_console_messages`](#list_console_messages)
+  - [`list_frames`](#list_frames)
+  - [`select_frame`](#select_frame)
   - [`take_screenshot`](#take_screenshot)
-- **[JS Reverse Engineering](#js-reverse-engineering)** (45 tools)
+- **[JS Reverse Engineering](#js-reverse-engineering)** (47 tools)
   - [`analyze_target`](#analyze_target)
   - [`break_on_xhr`](#break_on_xhr)
   - [`collect_code`](#collect_code)
@@ -44,7 +51,9 @@
   - [`create_hook`](#create_hook)
   - [`deobfuscate_code`](#deobfuscate_code)
   - [`detect_crypto`](#detect_crypto)
+  - [`diff_env_requirements`](#diff_env_requirements)
   - [`evaluate_on_callframe`](#evaluate_on_callframe)
+  - [`export_rebuild_bundle`](#export_rebuild_bundle)
   - [`export_session_report`](#export_session_report)
   - [`find_in_script`](#find_in_script)
   - [`get_hook_data`](#get_hook_data)
@@ -84,6 +93,53 @@
   - [`unhook_function`](#unhook_function)
 
 ## Navigation automation
+
+### `browser_connect`
+
+**Description:** Connect to a remote Chrome browser via debugging URL or WebSocket endpoint. Creates a new browser session.
+
+**Parameters:**
+
+- `browserSessionId`
+- `browserUrl`
+- `wsEndpoint`
+- `wsHeaders`
+- `setActive`
+
+### `browser_disconnect`
+
+**Description:** Disconnect from a browser session and clean up resources.
+
+**Parameters:**
+
+- `browserSessionId`
+- `force`
+
+### `browser_launch`
+
+**Description:** Launch a new local Chrome browser instance. Creates a new browser session.
+
+**Parameters:**
+
+- `browserSessionId`
+- `headless`
+- `executablePath`
+- `channel`
+- `isolated`
+- `args`
+- `setActive`
+
+### `browser_list`
+
+**Description:** List all browser sessions with their status.
+
+### `browser_select`
+
+**Description:** Switch the active browser session. Subsequent tool calls will use this session.
+
+**Parameters:**
+
+- `browserSessionId`
 
 ### `check_browser_health`
 
@@ -335,6 +391,18 @@ so returned values have to JSON-serializable.
 - `types`
 - `includePreservedMessages`
 
+### `list_frames`
+
+**Description:** Lists all frames (including iframes) in the current page as a tree. Shows frame index, name, and URL. Use select_frame to switch execution context to a specific frame.
+
+### `select_frame`
+
+**Description:** Selects a frame (by index from list_frames) as the execution context for evaluate_script, hook_function, inspect_object, and other tools that run JavaScript in the page.
+
+**Parameters:**
+
+- `frameIdx`
+
 ### `take_screenshot`
 
 **Description:** Take a screenshot of the page or element.
@@ -433,6 +501,15 @@ so returned values have to JSON-serializable.
 - `code`
 - `useAI`
 
+### `diff_env_requirements`
+
+**Description:** Compare local runtime failures with observed browser capabilities and suggest the next environment patches.
+
+**Parameters:**
+
+- `runtimeError`
+- `observedCapabilities`
+
 ### `evaluate_on_callframe`
 
 **Description:** Evaluates a JavaScript expression in the context of a specific call frame while paused. This allows you to inspect variables and execute code in the paused scope.
@@ -441,6 +518,28 @@ so returned values have to JSON-serializable.
 
 - `expression`
 - `frameIndex`
+
+### `export_rebuild_bundle`
+
+**Description:** Export a local Node rebuild bundle from observed reverse-engineering evidence.
+
+**Parameters:**
+
+- `taskId`
+- `taskSlug`
+- `targetUrl`
+- `goal`
+- `autoGenerate`
+- `targetKeywords`
+- `targetUrlPatterns`
+- `targetFunctionNames`
+- `targetActionDescription`
+- `maxEvidenceItems`
+- `entryCode`
+- `envCode`
+- `polyfillsCode`
+- `capture`
+- `notes`
 
 ### `export_session_report`
 
@@ -772,3 +871,4 @@ so returned values have to JSON-serializable.
 **Parameters:**
 
 - `hookId`
+

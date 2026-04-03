@@ -28,6 +28,11 @@ export interface ToolDefinition<
      * If true, the tool does not modify its environment.
      */
     readOnlyHint: boolean;
+    /**
+     * If true, the tool manages its own session/context resolution
+     * and should not go through the default context pipeline.
+     */
+    selfManagedContext?: boolean;
   };
   schema: Schema;
   handler: (
@@ -158,6 +163,10 @@ export type Context = Readonly<{
    * Get cached traffic summary for a WebSocket connection.
    */
   getCachedTrafficSummary(wsid: number): TrafficSummary | undefined;
+  /**
+   * Get the session ID this context belongs to.
+   */
+  getSessionId(): string;
 }>;
 
 export function defineTool<Schema extends zod.ZodRawShape>(

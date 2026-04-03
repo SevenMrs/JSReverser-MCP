@@ -15,6 +15,7 @@ import {extractUrlLikeFromDevToolsTitle, urlsEqual} from './DevtoolsUtils.js';
 import type {TrafficSummary} from './formatters/websocketFormatter.js';
 import {NetworkCollector, ConsoleCollector} from './PageCollector.js';
 import type {ListenerMap, RequestInitiator} from './PageCollector.js';
+import {DEFAULT_SESSION_ID} from './session/types.js';
 import {Locator} from './third_party/index.js';
 import type {
   Browser,
@@ -97,17 +98,20 @@ export class McpContext implements Context {
 
   #locatorClass: typeof Locator;
   #options: McpContextOptions;
+  #sessionId: string;
 
   private constructor(
     browser: Browser,
     logger: Debugger,
     options: McpContextOptions,
     locatorClass: typeof Locator,
+    sessionId: string = DEFAULT_SESSION_ID,
   ) {
     this.browser = browser;
     this.logger = logger;
     this.#locatorClass = locatorClass;
     this.#options = options;
+    this.#sessionId = sessionId;
 
     this.#networkCollector = new NetworkCollector(
       this.browser,
@@ -184,6 +188,10 @@ export class McpContext implements Context {
     void this.#debuggerContext.disable();
   }
 
+  getSessionId(): string {
+    return this.#sessionId;
+  }
+
   /**
    * Get the debugger context for script/breakpoint management.
    */
@@ -211,8 +219,15 @@ export class McpContext implements Context {
     opts: McpContextOptions,
     /* Let tests use unbundled Locator class to avoid overly strict checks within puppeteer that fail when mixing bundled and unbundled class instances */
     locatorClass: typeof Locator = Locator,
+    sessionId: string = DEFAULT_SESSION_ID,
   ) {
-    const context = new McpContext(browser, logger, opts, locatorClass);
+    const context = new McpContext(
+      browser,
+      logger,
+      opts,
+      locatorClass,
+      sessionId,
+    );
     await context.#init();
     return context;
   }

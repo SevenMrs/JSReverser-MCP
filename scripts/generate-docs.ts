@@ -7,47 +7,60 @@
 import fs from 'node:fs';
 
 import {cliOptions} from '../build/src/cli.js';
+import * as jshookAnalyzerTools from '../build/src/tools/analyzer.js';
+import * as browserSessionTools from '../build/src/tools/browser-session.js';
 import {ToolCategory, labels} from '../build/src/tools/categories.js';
+import * as jshookCollectorTools from '../build/src/tools/collector.js';
 import * as consoleTools from '../build/src/tools/console.js';
 import * as debuggerTools from '../build/src/tools/debugger.js';
+import * as jshookDomTools from '../build/src/tools/dom.js';
+import * as frameTools from '../build/src/tools/frames.js';
+import * as jshookHookTools from '../build/src/tools/hook.js';
 import * as networkTools from '../build/src/tools/network.js';
+import * as jshookPageTools from '../build/src/tools/page.js';
 import * as pagesTools from '../build/src/tools/pages.js';
+import * as jshookRebuildTools from '../build/src/tools/rebuild.js';
 import * as screenshotTools from '../build/src/tools/screenshot.js';
 import * as scriptTools from '../build/src/tools/script.js';
-import * as websocketTools from '../build/src/tools/websocket.js';
-import * as jshookCollectorTools from '../build/src/tools/collector.js';
-import * as jshookAnalyzerTools from '../build/src/tools/analyzer.js';
-import * as jshookHookTools from '../build/src/tools/hook.js';
 import * as jshookStealthTools from '../build/src/tools/stealth.js';
-import * as jshookDomTools from '../build/src/tools/dom.js';
-import * as jshookPageTools from '../build/src/tools/page.js';
+import * as websocketTools from '../build/src/tools/websocket.js';
 
-const OUTPUT_PATH = './docs/tool-reference.md';
+const OUTPUT_PATH = './docs/reference/tool-reference.md';
 const README_PATH = './README.md';
 
-type ToolDef = {
+interface ToolDef {
   name: string;
   description: string;
   annotations: {category: ToolCategory};
   schema: Record<string, unknown>;
-};
+}
+
+function isToolDef(value: unknown): value is ToolDef {
+  if (!value || typeof value !== 'object') return false;
+  const c = value as Record<string, unknown>;
+  return typeof c.name === 'string' && typeof c.description === 'string' && typeof c.annotations === 'object';
+}
 
 function allTools(): ToolDef[] {
-  return [
-    ...Object.values(consoleTools),
-    ...Object.values(debuggerTools),
-    ...Object.values(networkTools),
-    ...Object.values(pagesTools),
-    ...Object.values(screenshotTools),
-    ...Object.values(scriptTools),
-    ...Object.values(websocketTools),
-    ...Object.values(jshookCollectorTools),
-    ...Object.values(jshookAnalyzerTools),
-    ...Object.values(jshookHookTools),
-    ...Object.values(jshookStealthTools),
-    ...Object.values(jshookDomTools),
-    ...Object.values(jshookPageTools),
-  ] as ToolDef[];
+  const modules = [
+    consoleTools,
+    debuggerTools,
+    frameTools,
+    networkTools,
+    pagesTools,
+    browserSessionTools,
+    screenshotTools,
+    scriptTools,
+    websocketTools,
+    jshookCollectorTools,
+    jshookAnalyzerTools,
+    jshookHookTools,
+    jshookStealthTools,
+    jshookDomTools,
+    jshookPageTools,
+    jshookRebuildTools,
+  ];
+  return modules.flatMap(m => Object.values(m).filter(isToolDef));
 }
 
 function uniqueToolsByName(tools: ToolDef[]): ToolDef[] {

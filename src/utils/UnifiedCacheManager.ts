@@ -1,3 +1,9 @@
+
+/**
+ * @license
+ * Copyright 2026 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
 /**
  * UnifiedCacheManager - 统一缓存管理器
  * 
@@ -94,6 +100,13 @@ export class UnifiedCacheManager {
   registerCache(cache: CacheInstance): void {
     this.caches.set(cache.name, cache);
     logger.info(`Registered cache: ${cache.name}`);
+  }
+
+  /**
+   * 检查缓存是否已注册
+   */
+  hasCache(name: string): boolean {
+    return this.caches.has(name);
   }
 
   /**

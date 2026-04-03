@@ -7,13 +7,15 @@
 import './polyfill.js';
 
 import type {Channel} from './browser.js';
-import {BrowserManager, ensureBrowserConnected, ensureBrowserLaunched, resolveAutoConnectTarget} from './browser.js';
+import {resolveAutoConnectTarget} from './browser.js';
 import {parseArguments} from './cli.js';
 import {features} from './features.js';
 import {loadIssueDescriptions} from './issue-descriptions.js';
 import {logger, saveLogsToFile} from './logger.js';
 import {McpContext} from './McpContext.js';
 import {McpResponse} from './McpResponse.js';
+import {SessionRegistry, DEFAULT_SESSION_ID} from './session/index.js';
+import type {BrowserSessionConfig} from './session/index.js';
 import {
   McpServer,
   StdioServerTransport,
@@ -21,17 +23,20 @@ import {
   SetLevelRequestSchema,
 } from './third_party/index.js';
 import * as jshookAnalyzerTools from './tools/analyzer.js';
+import * as browserSessionTools from './tools/browser-session.js';
+import {initBrowserSessionTools} from './tools/browser-session.js';
 import {ToolCategory} from './tools/categories.js';
 import * as jshookCollectorTools from './tools/collector.js';
 import * as consoleTools from './tools/console.js';
 import * as debuggerTools from './tools/debugger.js';
 import * as jshookDomTools from './tools/dom.js';
-import * as jshookHookTools from './tools/hook.js';
 import * as frameTools from './tools/frames.js';
+import * as jshookHookTools from './tools/hook.js';
 import * as networkTools from './tools/network.js';
 import * as jshookPageTools from './tools/page.js';
 import * as pagesTools from './tools/pages.js';
 import * as jshookRebuildTools from './tools/rebuild.js';
+import {getJSHookRuntime, disposeJSHookRuntime, disposeAllJSHookRuntimes} from './tools/runtime.js';
 import * as screenshotTools from './tools/screenshot.js';
 import * as scriptTools from './tools/script.js';
 import * as jshookStealthTools from './tools/stealth.js';
@@ -41,7 +46,6 @@ import * as websocketTools from './tools/websocket.js';
 import {ErrorCodes, formatError} from './utils/errors.js';
 import {TokenBudgetManager} from './utils/TokenBudgetManager.js';
 import {ToolExecutionScheduler} from './utils/ToolExecutionScheduler.js';
-import {getJSHookRuntime} from './tools/runtime.js';
 
 // If moved update release-please config
 // x-release-please-start-version
@@ -65,45 +69,122 @@ server.server.setRequestHandler(SetLevelRequestSchema, () => {
   return {};
 });
 
-let context: McpContext;
-async function getContext(): Promise<McpContext> {
+// Per-session context cache (keyed by session ID)
+const contextBySession = new Map<string, McpContext>();
+const contextInitPromises = new Map<string, Promise<McpContext>>();
+let defaultSessionInitPromise: Promise<void> | undefined;
+
+async function initDefaultSession(): Promise<void> {
+  if (sessionRegistry.hasSession(DEFAULT_SESSION_ID)) return;
+
+  const devtools = args.experimentalDevtools ?? false;
   const extraArgs: string[] = (args.chromeArg ?? []).map(String);
   if (args.proxyServer) {
     extraArgs.push(`--proxy-server=${args.proxyServer}`);
   }
-  const devtools = args.experimentalDevtools ?? false;
+
   const autoConnectTarget =
     !args.browserUrl && !args.wsEndpoint && args.autoConnect
       ? await resolveAutoConnectTarget()
       : undefined;
-  const browser =
+
+  const config: BrowserSessionConfig =
     args.browserUrl || args.wsEndpoint || autoConnectTarget
-      ? await ensureBrowserConnected({
+      ? {
+          mode: 'connect',
           browserURL: args.browserUrl ?? autoConnectTarget?.browserURL,
           wsEndpoint: args.wsEndpoint ?? autoConnectTarget?.wsEndpoint,
           wsHeaders: args.wsHeaders,
           devtools,
-        })
-      : await ensureBrowserLaunched({
+        }
+      : {
+          mode: 'launch',
           headless: args.headless,
           executablePath: args.executablePath,
           channel: args.channel as Channel,
           isolated: args.isolated,
-          logFile,
           viewport: args.viewport,
           args: extraArgs,
           acceptInsecureCerts: args.acceptInsecureCerts,
           devtools,
-        });
+        };
 
-  if (context?.browser !== browser) {
-    context?.dispose();
-    context = await McpContext.from(browser, logger, {
-      experimentalDevToolsDebugging: devtools,
-      experimentalIncludeAllPages: args.experimentalIncludeAllPages,
-    });
+  sessionRegistry.createSession(config, DEFAULT_SESSION_ID);
+}
+
+async function getContextForSession(sessionId: string): Promise<McpContext> {
+  if (
+    sessionId === DEFAULT_SESSION_ID &&
+    !sessionRegistry.hasSession(DEFAULT_SESSION_ID)
+  ) {
+    // Use singleton promise to prevent concurrent default session creation
+    if (!defaultSessionInitPromise) {
+      defaultSessionInitPromise = initDefaultSession().finally(() => {
+        defaultSessionInitPromise = undefined;
+      });
+    }
+    await defaultSessionInitPromise;
   }
-  return context;
+
+  const session = sessionRegistry.getSessionOrThrow(sessionId);
+  const browser = await session.ensureBrowser();
+  session.lastUsedAt = Date.now();
+
+  const existingContext = contextBySession.get(sessionId);
+  if (existingContext && existingContext.browser === browser) {
+    return existingContext;
+  }
+
+  // Use per-session init lock to prevent concurrent McpContext creation
+  const pending = contextInitPromises.get(sessionId);
+  if (pending) {
+    return pending;
+  }
+
+  const initPromise = (async () => {
+    // Dispose old context if browser changed
+    existingContext?.dispose();
+
+    const devtools = args.experimentalDevtools ?? false;
+    const newContext = await McpContext.from(
+      browser,
+      logger,
+      {
+        experimentalDevToolsDebugging: devtools,
+        experimentalIncludeAllPages: args.experimentalIncludeAllPages,
+      },
+      undefined,
+      sessionId,
+    );
+
+    contextBySession.set(sessionId, newContext);
+    return newContext;
+  })();
+
+  contextInitPromises.set(sessionId, initPromise);
+  try {
+    return await initPromise;
+  } finally {
+    contextInitPromises.delete(sessionId);
+  }
+}
+export {getContextForSession};
+
+async function disposeSessionContext(sessionId: string): Promise<void> {
+  const ctx = contextBySession.get(sessionId);
+  if (ctx) {
+    ctx.dispose();
+    contextBySession.delete(sessionId);
+  }
+  await disposeJSHookRuntime(sessionId);
+}
+
+async function disposeAllSessionContexts(): Promise<void> {
+  for (const [id, ctx] of contextBySession) {
+    ctx.dispose();
+  }
+  contextBySession.clear();
+  await disposeAllJSHookRuntimes();
 }
 
 const logDisclaimers = () => {
@@ -116,6 +197,13 @@ Avoid sharing sensitive or personal information that you do not want to share wi
 
 const toolScheduler = new ToolExecutionScheduler();
 const tokenBudgetManager = TokenBudgetManager.getInstance();
+const sessionRegistry = new SessionRegistry();
+export {sessionRegistry};
+initBrowserSessionTools({
+  registry: sessionRegistry,
+  getContextForSession,
+  disposeSessionContext,
+});
 const toolCanonicalSourceOverrides: Record<string, string> = {};
 
 function createTraceId(toolName: string): string {
@@ -160,22 +248,35 @@ function registerTool(tool: ToolDefinition): void {
       return toolScheduler.execute(tool.annotations.readOnlyHint, async () => {
         const traceId = createTraceId(tool.name);
         const startedAt = Date.now();
+        let releaseRequest: (() => void) | undefined;
         try {
           logToolEvent(traceId, tool.name, 'request', {params});
-          const context = await getContext();
-          logToolEvent(traceId, tool.name, 'context_resolved');
-          await context.detectOpenDevToolsWindows();
-          getJSHookRuntime().bindPageContext(() => context.getSelectedPage());
+
+          let context: McpContext | undefined;
+          if (tool.annotations.selfManagedContext) {
+            // Self-managed tools (browser session tools) handle their own context
+            logToolEvent(traceId, tool.name, 'self_managed_context');
+          } else {
+            const sessionId = sessionRegistry.resolveSessionId();
+            releaseRequest = sessionRegistry.beginRequest(sessionId);
+            context = await getContextForSession(sessionId);
+            logToolEvent(traceId, tool.name, 'context_resolved');
+            await context.detectOpenDevToolsWindows();
+            getJSHookRuntime(context).bindPageContext(() => context!.getSelectedPage());
+          }
+
           const response = new McpResponse();
           await tool.handler(
             {
               params,
             },
             response,
-            context,
+            context as McpContext,
           );
           try {
-            const content = await response.handle(tool.name, context);
+            const content = context
+              ? await response.handle(tool.name, context)
+              : await response.handleWithoutContext(tool.name);
             const wrapped = withTraceIdContent(content, traceId);
             tokenBudgetManager.recordToolCall(tool.name, params, content);
             logToolEvent(traceId, tool.name, 'success', {durationMs: Date.now() - startedAt});
@@ -204,14 +305,32 @@ function registerTool(tool: ToolDefinition): void {
           const message = err instanceof Error ? err.message : String(err);
           logToolEvent(traceId, tool.name, 'handler_error', {error: message, durationMs: Date.now() - startedAt});
           throw err;
+        } finally {
+          releaseRequest?.();
         }
       });
     },
   );
 }
 
+function isToolDefinition(value: unknown): value is ToolDefinition {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const candidate = value as Partial<ToolDefinition>;
+  return (
+    typeof candidate.name === 'string' &&
+    typeof candidate.description === 'string' &&
+    typeof candidate.handler === 'function' &&
+    typeof candidate.annotations === 'object' &&
+    candidate.annotations !== null &&
+    typeof candidate.schema === 'object' &&
+    candidate.schema !== null
+  );
+}
+
 function asTools(module: object): ToolDefinition[] {
-  return Object.values(module) as unknown as ToolDefinition[];
+  return Object.values(module).filter(isToolDefinition);
 }
 
 const toolSources: Array<{source: string; tools: ToolDefinition[]}> = [
@@ -220,6 +339,7 @@ const toolSources: Array<{source: string; tools: ToolDefinition[]}> = [
   {source: 'frames', tools: asTools(frameTools)},
   {source: 'network', tools: asTools(networkTools)},
   {source: 'pages', tools: asTools(pagesTools)},
+  {source: 'browserSession', tools: asTools(browserSessionTools)},
   {source: 'screenshot', tools: asTools(screenshotTools)},
   {source: 'script', tools: asTools(scriptTools)},
   {source: 'jshookCollector', tools: asTools(jshookCollectorTools)},
@@ -290,10 +410,12 @@ logDisclaimers();
 
 // Ensure Chrome cleanup on MCP server exit
 function shutdownBrowser(): void {
-  try {
-    BrowserManager.getInstance().forceKillProcess();
-  } catch {
-    // BrowserManager not initialized — nothing to clean up
+  for (const session of sessionRegistry.listSessions()) {
+    try {
+      session.browserManager.forceKillProcess();
+    } catch {
+      // already dead
+    }
   }
 }
 
@@ -302,14 +424,13 @@ function gracefulShutdown(signal: string): void {
   if (shuttingDown) return;
   shuttingDown = true;
   logger(`Received ${signal}, shutting down...`);
-  try {
-    BrowserManager.getInstance().close().catch(() => {}).finally(() => {
+  disposeAllSessionContexts()
+    .catch(() => {})
+    .then(() => sessionRegistry.closeAll())
+    .catch(() => {})
+    .finally(() => {
       process.exit(0);
     });
-  } catch {
-    process.exit(0);
-  }
-  // Force exit after 3 seconds if close() hangs
   setTimeout(() => process.exit(1), 3000).unref();
 }
 

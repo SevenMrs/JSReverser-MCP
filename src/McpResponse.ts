@@ -345,6 +345,22 @@ export class McpResponse implements Response {
     });
   }
 
+  /**
+   * Handle response for self-managed tools that don't have a context.
+   * Returns only text response lines and images.
+   */
+  handleWithoutContext(
+    toolName: string,
+  ): Array<TextContent | ImageContent> {
+    const content: Array<TextContent | ImageContent> = [];
+    const lines = [`# ${toolName} response`, ...this.#textResponseLines];
+    content.push({type: 'text', text: lines.join('\n')});
+    for (const img of this.#images) {
+      content.push({type: 'image', data: img.data, mimeType: img.mimeType});
+    }
+    return content;
+  }
+
   format(
     toolName: string,
     context: McpContext,
