@@ -126,13 +126,13 @@ function matchesTargetText(
 }
 
 function filterRuntimeEvidence(
-  records: Record<string, unknown>[],
+  records: Array<Record<string, unknown>>,
   targetKeywords: string[],
   targetUrlPatterns: string[],
   targetFunctionNames: string[],
   targetActionDescription: string,
   maxEvidenceItems: number,
-): Record<string, unknown>[] {
+): Array<Record<string, unknown>> {
   const filtered = (
     targetKeywords.length === 0 &&
     targetUrlPatterns.length === 0 &&
@@ -390,8 +390,8 @@ export const exportRebuildBundle = defineTool({
     capture: zod.record(zod.string(), zod.unknown()).optional(),
     notes: zod.array(zod.string()).default([]),
   },
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     const task = await runtime.reverseTaskStore.openTask({
       taskId: request.params.taskId,
       slug: request.params.taskSlug,

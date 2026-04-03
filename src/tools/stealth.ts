@@ -1,8 +1,16 @@
-import {zod} from '../third_party/index.js';
-import {defineTool} from './ToolDefinition.js';
-import {ToolCategory} from './categories.js';
+
+/**
+ * @license
+ * Copyright 2026 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import {StealthScripts2025} from '../modules/stealth/StealthScripts2025.js';
+import {zod} from '../third_party/index.js';
+
+import {ToolCategory} from './categories.js';
 import {getJSHookRuntime} from './runtime.js';
+import {defineTool} from './ToolDefinition.js';
+
 
 export const injectStealth = defineTool({
   name: 'inject_stealth',
@@ -11,8 +19,8 @@ export const injectStealth = defineTool({
   schema: {
     preset: zod.enum(['windows-chrome', 'mac-chrome', 'mac-safari', 'linux-chrome', 'windows-edge']).optional(),
   },
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     const page = await runtime.collector.getActivePage();
     await StealthScripts2025.injectAll(page, {preset: request.params.preset});
     response.appendResponseLine('Stealth scripts injected.');
@@ -53,8 +61,8 @@ export const setUserAgent = defineTool({
   description: 'Set custom user-agent for active page.',
   annotations: {category: ToolCategory.REVERSE_ENGINEERING, readOnlyHint: false},
   schema: {userAgent: zod.string().min(1)},
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     const page = await runtime.collector.getActivePage();
     await page.setUserAgent(request.params.userAgent);
     response.appendResponseLine('User-Agent updated.');

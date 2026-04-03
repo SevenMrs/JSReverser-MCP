@@ -59,7 +59,9 @@ function toCollectorConfig(): PuppeteerConfig {
 export function getJSHookRuntime(context: {getSessionId(): string}): JSHookRuntime;
 export function getJSHookRuntime(): JSHookRuntime;
 export function getJSHookRuntime(context?: {getSessionId(): string}): JSHookRuntime {
-  const sessionId = context ? context.getSessionId() : DEFAULT_SESSION_ID;
+  const sessionId = context && typeof context.getSessionId === 'function'
+    ? context.getSessionId()
+    : DEFAULT_SESSION_ID;
   const existing = runtimeBySession.get(sessionId);
   if (existing) {
     return existing;

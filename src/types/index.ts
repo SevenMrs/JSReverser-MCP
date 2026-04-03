@@ -840,7 +840,7 @@ export interface ReverseTaskHandle {
 export interface ReverseTaskReadApi {
   getTaskDir(taskId: string): string;
   readSnapshot<T>(taskId: string, name: string): Promise<T | undefined>;
-  readLog(name: string, taskId: string): Promise<Record<string, unknown>[]>;
+  readLog(name: string, taskId: string): Promise<Array<Record<string, unknown>>>;
 }
 
 export interface ReverseTaskState {

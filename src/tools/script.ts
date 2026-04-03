@@ -101,8 +101,8 @@ export const injectPreloadScript = defineTool({
   schema: {
     script: zod.string().describe('JavaScript source to register for future document loads.'),
   },
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     await runtime.pageController.injectScriptOnNewDocument(request.params.script);
     response.appendResponseLine('Preload script registered for future documents.');
   },

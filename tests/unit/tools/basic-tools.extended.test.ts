@@ -73,11 +73,13 @@ interface PageToolContextHarness {
   newPage(): Promise<TestPageHarness>;
   waitForEventsAfterAction(action: () => Promise<void>): Promise<void>;
   getSelectedPage(): TestPageHarness;
+  getSessionId(): string;
 }
 
 interface NetworkContextHarness {
   getDevToolsData(): Promise<{ cdpRequestId?: string }>;
   resolveCdpRequestId(id: string): number | undefined;
+  getSessionId(): string;
 }
 
 interface ScreenshotContextHarness {
@@ -85,12 +87,14 @@ interface ScreenshotContextHarness {
   getPageByOptionalIdx(idx?: number): TestPageHarness;
   saveFile(data: Uint8Array, filename: string): Promise<{ filename: string }>;
   saveTemporaryFile(data: Uint8Array, mimeType: 'image/png' | 'image/jpeg' | 'image/webp'): Promise<{ filename: string }>;
+  getSessionId(): string;
 }
 
 interface ScriptContextHarness {
   getSelectedPage(): TestPageHarness;
   getSelectedFrame(): TestFrameHarness;
   waitForEventsAfterAction(action: () => Promise<void>): Promise<void>;
+  getSessionId(): string;
 }
 
 function makeResponse(): BasicResponseHarness {
@@ -155,9 +159,12 @@ describe('tools extended coverage', () => {
         await action();
       },
       getSelectedPage: () => page,
+      getSessionId: () => 'default',
     };
 
-    const runtime = getJSHookRuntime() as unknown as {
+    const runtime = getJSHookRuntime(
+      context as unknown as Parameters<typeof listPages.handler>[2],
+    ) as unknown as {
       syncPageContext?: (page: TestPageHarness, frame?: unknown) => void;
     };
     const originalSyncPageContext = runtime.syncPageContext;
@@ -236,6 +243,7 @@ describe('tools extended coverage', () => {
     const context: NetworkContextHarness = {
       getDevToolsData: async () => ({ cdpRequestId: 'abc' }),
       resolveCdpRequestId: (id: string) => (id === 'abc' ? 12 : undefined),
+      getSessionId: () => 'default',
     };
 
     await networkRequest.handler(
@@ -265,6 +273,7 @@ describe('tools extended coverage', () => {
     const contextNoReq: NetworkContextHarness = {
       getDevToolsData: async () => ({}),
       resolveCdpRequestId: () => undefined,
+      getSessionId: () => 'default',
     };
     await networkRequest.handler({ params: { action: 'get' } }, response as unknown as Parameters<typeof networkRequest.handler>[1], contextNoReq as unknown as Parameters<typeof networkRequest.handler>[2]);
     assert.ok(response.lines.some((x) => x.includes('Nothing is currently selected')));
@@ -297,6 +306,7 @@ describe('tools extended coverage', () => {
       getPageByOptionalIdx: () => page,
       saveFile: async (_data: Uint8Array, filename: string) => ({ filename }),
       saveTemporaryFile: async () => ({ filename: '/tmp/shot.png' }),
+      getSessionId: () => 'default',
     };
 
     await screenshot.handler(
@@ -355,6 +365,7 @@ describe('tools extended coverage', () => {
       waitForEventsAfterAction: async (action: () => Promise<void>) => {
         await action();
       },
+      getSessionId: () => 'default',
     };
 
     await evaluateScript.handler(
@@ -393,6 +404,7 @@ describe('tools extended coverage', () => {
       waitForEventsAfterAction: async (action: () => Promise<void>) => {
         await action();
       },
+      getSessionId: () => 'default',
     };
 
     await assert.rejects(async () => {
@@ -406,8 +418,9 @@ describe('tools extended coverage', () => {
   });
 
   it('covers jshook runtime singleton creation', () => {
-    const first = getJSHookRuntime();
-    const second = getJSHookRuntime();
+    const runtimeContext = { getSessionId: () => 'default' } as unknown as Parameters<typeof listPages.handler>[2];
+    const first = getJSHookRuntime(runtimeContext);
+    const second = getJSHookRuntime(runtimeContext);
 
     assert.ok(first.browserManager);
     assert.ok(first.collector);

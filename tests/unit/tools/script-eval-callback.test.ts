@@ -30,6 +30,7 @@ interface ContextLike {
   getPageByOptionalIdx?(idx?: number): PageLike;
   getSelectedFrame(): FrameLike;
   waitForEventsAfterAction(action: () => Promise<void>): Promise<void>;
+  getSessionId(): string;
 }
 
 interface ResponseLike {
@@ -68,6 +69,7 @@ describe('evaluate_script callback path', () => {
       waitForEventsAfterAction: async (action: () => Promise<void>) => {
         await action();
       },
+      getSessionId: () => 'default',
     };
 
     const response: ResponseLike = {
@@ -125,7 +127,10 @@ describe('evaluate_script callback path', () => {
       attachWebSocket: () => undefined,
     };
 
-    const runtime = getJSHookRuntime();
+    const runtimeContext = {
+      getSessionId: () => 'default',
+    } as Parameters<typeof injectPreloadScript.handler>[2];
+    const runtime = getJSHookRuntime(runtimeContext);
     const originalInject = runtime.pageController.injectScriptOnNewDocument.bind(runtime.pageController);
     runtime.pageController.injectScriptOnNewDocument = async (scriptContent: string) => {
       injected = scriptContent;
@@ -135,7 +140,7 @@ describe('evaluate_script callback path', () => {
       await injectPreloadScript.handler(
         { params: { script: 'window.__preload = 1;' } } as Parameters<typeof injectPreloadScript.handler>[0],
         response as Parameters<typeof injectPreloadScript.handler>[1],
-        {} as Parameters<typeof injectPreloadScript.handler>[2],
+        runtimeContext,
       );
     } finally {
       runtime.pageController.injectScriptOnNewDocument = originalInject;
@@ -200,6 +205,7 @@ describe('evaluate_script callback path', () => {
         waitForEventsAfterAction: async (action: () => Promise<void>) => {
           await action();
         },
+        getSessionId: () => 'default',
       } as unknown as Parameters<typeof evaluateScript.handler>[2],
     );
 

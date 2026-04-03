@@ -45,9 +45,15 @@ function makeResponse(): ToolResponseHarness {
   };
 }
 
+const defaultContext = {
+  getSessionId: () => 'default',
+};
+
 describe('collector/hook regressions', () => {
   it('collect_code should collect before top-priority view', async () => {
-    const runtime = getJSHookRuntime() as unknown as {
+    const runtime = getJSHookRuntime(
+      defaultContext as unknown as Parameters<typeof getHookData.handler>[2],
+    ) as unknown as {
       collector: {
         collect: RuntimeMethod;
         getTopPriorityFiles: RuntimeMethod;
@@ -82,7 +88,7 @@ describe('collector/hook regressions', () => {
       await (collectCode as unknown as ToolDefinitionHarness).handler(
         {params: {url: 'https://example.com', returnMode: 'top-priority'}},
         response,
-        {},
+        defaultContext,
       );
 
       assert.strictEqual(collectCalls, 1, 'collect_code should trigger collector.collect first');
@@ -94,7 +100,9 @@ describe('collector/hook regressions', () => {
   });
 
   it('get_hook_data should sync data from window.__hookStore', async () => {
-    const runtime = getJSHookRuntime() as unknown as {
+    const runtime = getJSHookRuntime(
+      defaultContext as unknown as Parameters<typeof getHookData.handler>[2],
+    ) as unknown as {
       collector: {
         getActivePage: RuntimeMethod;
       };
@@ -133,7 +141,7 @@ describe('collector/hook regressions', () => {
       await (getHookData as unknown as ToolDefinitionHarness).handler(
         {params: {hookId: created.hookId, view: 'summary'}},
         response,
-        {},
+        defaultContext,
       );
 
       const output = response.lines.join('\n');
@@ -146,7 +154,9 @@ describe('collector/hook regressions', () => {
   });
 
   it('get_hook_data summary should include hooks that only have records', async () => {
-    const runtime = getJSHookRuntime() as unknown as {
+    const runtime = getJSHookRuntime(
+      defaultContext as unknown as Parameters<typeof getHookData.handler>[2],
+    ) as unknown as {
       collector: {
         getActivePage: RuntimeMethod;
       };
@@ -179,7 +189,7 @@ describe('collector/hook regressions', () => {
       await (getHookData as unknown as ToolDefinitionHarness).handler(
         {params: {view: 'summary'}},
         response,
-        {},
+        defaultContext,
       );
 
       const output = response.lines.join('\n');

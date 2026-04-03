@@ -114,9 +114,9 @@ function toHookRecordArray(data: unknown): Array<Record<string, unknown>> {
 }
 
 async function syncHookRecordsFromPage(runtime: ReturnType<typeof getJSHookRuntime>, hookId?: string): Promise<void> {
-  type EvaluatingPage = {
+  interface EvaluatingPage {
     evaluate: (fn: (id?: string) => unknown, id?: string) => Promise<unknown>;
-  };
+  }
 
   let page: EvaluatingPage | null = null;
   try {
@@ -176,8 +176,8 @@ export const createHook = defineTool({
     description: zod.string().optional(),
     action: zod.enum(['log', 'block', 'modify', 'passthrough']).optional(),
   },
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     const result = runtime.hookManager.create(request.params);
     response.appendResponseLine('```json');
     response.appendResponseLine(JSON.stringify(result, null, 2));
@@ -190,8 +190,8 @@ export const injectHook = defineTool({
   description: 'Inject an existing hook into the current page.',
   annotations: {category: ToolCategory.REVERSE_ENGINEERING, readOnlyHint: false},
   schema: {hookId: zod.string()},
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     const hook = runtime.hookManager.getHook(request.params.hookId);
     if (!hook) {
       throw new Error(`Hook not found: ${request.params.hookId}`);
@@ -210,8 +210,8 @@ export const getHookData = defineTool({
     view: zod.enum(['raw', 'summary']).optional(),
     maxRecords: zod.number().int().positive().optional(),
   },
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     await syncHookRecordsFromPage(runtime, request.params.hookId);
     const view = request.params.view ?? 'raw';
     const maxRecords = request.params.maxRecords ?? 100;
@@ -254,8 +254,8 @@ export const removeHook = defineTool({
   description: 'Remove a hook by id.',
   annotations: {category: ToolCategory.REVERSE_ENGINEERING, readOnlyHint: false},
   schema: {hookId: zod.string()},
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     const removed = runtime.hookManager.remove(request.params.hookId);
     response.appendResponseLine(removed ? 'Hook removed.' : 'Hook not found.');
   },

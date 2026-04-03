@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ChangeListManager">
+    <list default="true" id="261eff55-ae12-4508-a550-bc9d56916014" name="更改" comment="">
+      <change beforePath="$PROJECT_DIR$/src/modules/analyzer/AISummarizer.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/analyzer/AISummarizer.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/analyzer/CodeAnalyzer.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/analyzer/CodeAnalyzer.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/collector/CodeCache.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/collector/CodeCache.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/collector/CodeCompressor.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/collector/CodeCompressor.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/collector/PageController.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/collector/PageController.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/collector/types.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/collector/types.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/crypto/CryptoDetector.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/crypto/CryptoDetector.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/crypto/CryptoDetectorEnhanced.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/crypto/CryptoDetectorEnhanced.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/crypto/CryptoRules.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/crypto/CryptoRules.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/debugger/WatchExpressionManager.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/debugger/WatchExpressionManager.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/deobfuscator/ASTOptimizer.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/deobfuscator/ASTOptimizer.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/deobfuscator/AdvancedDeobfuscator.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/deobfuscator/AdvancedDeobfuscator.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/deobfuscator/Deobfuscator.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/deobfuscator/Deobfuscator.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/deobfuscator/JSVMPDeobfuscator.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/deobfuscator/JSVMPDeobfuscator.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/deobfuscator/PackerDeobfuscator.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/deobfuscator/PackerDeobfuscator.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/deobfuscator/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/deobfuscator/index.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/hook/AIHookGenerator.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/hook/AIHookGenerator.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/hook/HookCodeBuilder.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/hook/HookCodeBuilder.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/hook/HookManager.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/hook/HookManager.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/hook/HookTypeRegistry.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/hook/HookTypeRegistry.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/hook/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/hook/index.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/modules/stealth/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/modules/stealth/index.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/reverse/ReverseTaskStore.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/reverse/ReverseTaskStore.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/services/AIService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/services/AIService.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/services/AnthropicProvider.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/services/AnthropicProvider.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/services/GeminiProvider.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/services/GeminiProvider.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/services/LLMService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/services/LLMService.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/services/OpenAIProvider.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/services/OpenAIProvider.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/services/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/services/index.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/tools/ToolRegistry.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/tools/ToolRegistry.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/tools/analyzer.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/tools/analyzer.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/tools/collector.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/tools/collector.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/tools/hook.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/tools/hook.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/tools/pages.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/tools/pages.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/tools/rebuild.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/tools/rebuild.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/tools/script.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/tools/script.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/tools/stealth.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/tools/stealth.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/types/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/types/index.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/utils/AdaptiveDataSerializer.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/utils/AdaptiveDataSerializer.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/utils/CacheAdapters.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/utils/CacheAdapters.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/utils/TokenBudgetManager.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/utils/TokenBudgetManager.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/utils/ToolExecutionScheduler.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/utils/ToolExecutionScheduler.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/utils/detailedDataManager.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/utils/detailedDataManager.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/utils/errors.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/utils/errors.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/utils/logger.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/utils/logger.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/utils/projectPaths.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/utils/projectPaths.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/utils/safeJson.ts" beforeDir="false" afterPath="$PROJECT_DIR$/src/utils/safeJson.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/integration/gemini-cli.integration.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/integration/gemini-cli.integration.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/integration/jshook-e2e.integration.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/integration/jshook-e2e.integration.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/manual/test-browser-manager.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/manual/test-browser-manager.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/manual/test-gemini-provider.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/manual/test-gemini-provider.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/performance/baseline.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/performance/baseline.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/performance/jshook-performance.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/performance/jshook-performance.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/property/AIService.property.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/property/AIService.property.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/property/ToolRegistry.property.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/property/ToolRegistry.property.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/property/backward-compatibility.property.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/property/backward-compatibility.property.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/property/browser-manager.property.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/property/browser-manager.property.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/property/cache-performance.property.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/property/cache-performance.property.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/property/concurrency.property.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/property/concurrency.property.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/property/error-handling.property.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/property/error-handling.property.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/property/jshook-tools.property.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/property/jshook-tools.property.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/setup.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/setup.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/unit/cache/CodeCacheCompressor.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/unit/cache/CodeCacheCompressor.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/unit/tools/basic-tools.extended.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/unit/tools/basic-tools.extended.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/unit/tools/collector-hook-regression.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/unit/tools/collector-hook-regression.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/unit/tools/jshook-tools.handlers.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/unit/tools/jshook-tools.handlers.test.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/unit/tools/script-eval-callback.test.ts" beforeDir="false" afterPath="$PROJECT_DIR$/tests/unit/tools/script-eval-callback.test.ts" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 6
+}</component>
+  <component name="ProjectId" id="3B3t6OzemRAjHlcwgpgUEEK0HxR" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "git-widget-placeholder": "main",
+    "javascript.preferred.runtime.type.id": "node",
+    "last_opened_file_path": "/Users/moon/develop/project/self/JSReverser-MCP",
+    "node.js.detected.package.eslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "nodejs_interpreter_path": "node",
+    "nodejs_package_manager_path": "pnpm",
+    "settings.editor.selected.configurable": "settings.nodejs",
+    "ts.external.directory.path": "/Users/moon/develop/environment/node/lib/node_modules/typescript/lib",
+    "vue.rearranger.settings.migration": "true"
+  }
+}]]></component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-js-predefined-d6986cc7102b-9b0f141eb926-JavaScript-WS-253.31033.133" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="默认任务">
+      <changelist id="261eff55-ae12-4508-a550-bc9d56916014" name="更改" comment="" />
+      <created>1734054037336</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1734054037336</updated>
+      <workItem from="1734054038362" duration="51000" />
+      <workItem from="1759660950042" duration="25000" />
+      <workItem from="1773729407344" duration="1742000" />
+      <workItem from="1774339032830" duration="5381000" />
+      <workItem from="1775009814191" duration="33231000" />
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+    <option name="exactExcludedFiles">
+      <list>
+        <option value="$PROJECT_DIR$/tests/setup.js" />
+      </list>
+    </option>
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State>
+              <option name="CUSTOM_BOOLEAN_PROPERTIES">
+                <map>
+                  <entry key="Show.Git.Branches" value="false" />
+                </map>
+              </option>
+            </State>
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+</project>

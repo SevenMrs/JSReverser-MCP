@@ -125,7 +125,11 @@ const invokeTool = async (
   params: Record<string, unknown>,
   response: ToolResponseHarness,
 ): Promise<void> => {
-  await tool.handler({ params }, response, {});
+  await tool.handler({ params }, response, defaultContext);
+};
+
+const defaultContext = {
+  getSessionId: () => 'default',
 };
 
 function makeResponse(): ToolResponseHarness {
@@ -146,7 +150,9 @@ function makeResponse(): ToolResponseHarness {
 
 describe('jshook tools handlers', () => {
   it('covers analyzer/collector/dom/hook/page/stealth handlers', async () => {
-    const runtime = getJSHookRuntime() as unknown as RuntimeHarness;
+    const runtime = getJSHookRuntime(
+      defaultContext as unknown as Parameters<typeof analyzeTarget.handler>[2],
+    ) as unknown as RuntimeHarness;
     const stealth = StealthScripts2025 as unknown as StealthStaticHarness;
 
     const originals = {

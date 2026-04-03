@@ -1,7 +1,14 @@
+
+/**
+ * @license
+ * Copyright 2026 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import {zod} from '../third_party/index.js';
-import {defineTool} from './ToolDefinition.js';
+
 import {ToolCategory} from './categories.js';
 import {getJSHookRuntime} from './runtime.js';
+import {defineTool} from './ToolDefinition.js';
 
 export const collectCode = defineTool({
   name: 'collect_code',
@@ -20,8 +27,8 @@ export const collectCode = defineTool({
     limit: zod.number().int().positive().optional(),
     topN: zod.number().int().positive().optional(),
   },
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     const returnMode = request.params.returnMode ?? 'full';
     const shouldCollect =
       returnMode !== 'summary' || runtime.collector.getCollectedFilesSummary().length === 0;
@@ -138,8 +145,8 @@ export const collectionDiff = defineTool({
       .optional(),
     includeUnchanged: zod.boolean().optional(),
   },
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     const current = request.params.current ?? runtime.collector.getCollectedFilesSummary();
     const diff = diffSummaries(request.params.previous, current, request.params.includeUnchanged);
     const result = {
@@ -165,8 +172,8 @@ export const searchInScripts = defineTool({
     limit: zod.number().int().positive().optional(),
     maxTotalSize: zod.number().int().positive().optional(),
   },
-  handler: async (request, response) => {
-    const runtime = getJSHookRuntime();
+  handler: async (request, response, context) => {
+    const runtime = getJSHookRuntime(context);
     const result = runtime.collector.getFilesByPattern(
       request.params.pattern,
       request.params.limit,
