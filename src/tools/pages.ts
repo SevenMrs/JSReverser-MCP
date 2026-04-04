@@ -51,7 +51,7 @@ export const selectPage = defineTool({
 
 export const newPage = defineTool({
   name: 'new_page',
-  description: `Creates a new page and navigates to the specified URL. Waits for DOMContentLoaded event (not full page load). Default timeout is 10 seconds.`,
+  description: `Creates a new page and navigates to the specified URL. Auto-launches a browser if none is running. Waits for DOMContentLoaded event (not full page load). Default timeout is 10 seconds.`,
   annotations: {
     category: ToolCategory.NAVIGATION,
     readOnlyHint: false,

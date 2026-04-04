@@ -117,7 +117,7 @@ export const browserConnect = defineTool({
 export const browserLaunch = defineTool({
   name: 'browser_launch',
   description:
-    'Launch a new local Chrome browser instance. Creates a new browser session.',
+    'Launch a new local Chrome browser instance. Creates a new browser session. Use this when no browser is running — no manual Chrome startup needed.',
   annotations: {
     category: ToolCategory.NAVIGATION,
     readOnlyHint: false,

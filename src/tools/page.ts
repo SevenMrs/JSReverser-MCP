@@ -551,7 +551,7 @@ export const sessionState = defineTool({
 
 export const checkBrowserHealth = defineTool({
   name: 'check_browser_health',
-  description: 'Check browser connectivity and active page readiness before running reverse workflows.',
+  description: 'Check browser connectivity and active page readiness before running reverse workflows. If no browser is running, use `browser_launch` to start one or `new_page` which auto-launches a browser.',
   annotations: {category: ToolCategory.NAVIGATION, readOnlyHint: true},
   schema: {
     pageIdx: zod.number().int().min(0).optional(),
