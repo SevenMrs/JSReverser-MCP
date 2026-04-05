@@ -12,6 +12,7 @@ import type {CodeFile} from '../types/index.js';
 import {buildRebuildHealthAgentHints} from '../reverse/ReverseTaskAgentProtocol.js';
 
 import {ToolCategory} from './categories.js';
+import {buildRebuildContinuation, compactAgentPayload} from './response-builder.js';
 import {getJSHookRuntime} from './runtime.js';
 import {defineTool} from './ToolDefinition.js';
 
@@ -484,6 +485,7 @@ export const getRebuildHealthReport = defineTool({
   annotations: {category: ToolCategory.REVERSE_ENGINEERING, readOnlyHint: true},
   schema: {
     taskId: zod.string(),
+    outputMode: zod.enum(['compact', 'verbose']).optional(),
     observedCapabilities: zod.array(zod.string()).default(['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'crypto']),
   },
   handler: async (request, response) => {
@@ -505,20 +507,39 @@ export const getRebuildHealthReport = defineTool({
       observedCapabilities: request.params.observedCapabilities,
       hasPatchSuggestions: analyzed.patchSuggestions.length > 0,
     });
+    const outputMode = request.params.outputMode ?? 'verbose';
 
     response.appendResponseLine('```json');
-    response.appendResponseLine(JSON.stringify({
+    const continuation = buildRebuildContinuation({
+      status,
+      missingCapabilitiesCount: analyzed.missingCapabilities.length,
+      patchSuggestionCount: analyzed.patchSuggestions.length,
+      agentGuidance: agentHints,
+    });
+    response.appendResponseLine(JSON.stringify(compactAgentPayload({
       taskId: request.params.taskId,
+      outputMode,
+      responseSummary: `已生成任务 ${request.params.taskId} 的 rebuild health report。`,
+      diagnostics: {
+        responseStatus: 'ok',
+        outputMode,
+        taskId: request.params.taskId,
+        hasPatchSuggestions: analyzed.patchSuggestions.length > 0,
+      },
+      ...continuation,
       currentStage,
       status: agentHints.status === 'ok' ? status : agentHints.status,
       currentSummary,
-      evidenceAggregates: state.evidenceAggregates,
-      firstDivergence: firstDivergence ?? null,
+      artifacts: ['report.md', 'env/entry.js', 'env/env.js', 'env/polyfills.js', 'env/capture.json'],
+      ...(outputMode === 'compact' ? {} : {
+        evidenceAggregates: state.evidenceAggregates,
+        firstDivergence: firstDivergence ?? null,
+      }),
       missingCapabilities: analyzed.missingCapabilities.map((item) => item.capability),
       patchSuggestions: analyzed.patchSuggestions,
       recommendedNextAction: agentHints.recommendedNextAction,
       agentGuidance: agentHints,
-    }, null, 2));
+    }, outputMode), null, 2));
     response.appendResponseLine('```');
   },
 });

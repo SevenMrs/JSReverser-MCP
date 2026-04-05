@@ -11,10 +11,12 @@ import {updateReverseTaskState} from '../reverse/ReverseTaskState.js';
 import {zod} from '../third_party/index.js';
 
 import {ToolCategory} from './categories.js';
+import {buildManageContinuation, buildManageSummaryText, buildTaskDiagnostics, compactAgentPayload, compactManagePayload, type OutputMode} from './response-builder.js';
 import {defineTool} from './ToolDefinition.js';
 import {getJSHookRuntime} from './runtime.js';
 
 const stageSchema = zod.enum(['Observe', 'Capture', 'Rebuild', 'Patch', 'DeepDive', 'PureExtraction', 'Port']);
+const taskArtifacts = ['task.json', 'state.json', 'report.md', 'timeline.jsonl', 'runtime-evidence.jsonl'];
 
 export const manageReverseTaskTool = defineTool({
   name: 'manage_reverse_task',
@@ -24,6 +26,7 @@ export const manageReverseTaskTool = defineTool({
     action: zod.enum(['list', 'get', 'summarize', 'progress', 'update', 'timeline', 'archive', 'restore', 'search', 'tag', 'prune', 'compare']),
     taskId: zod.string().min(1).optional(),
     otherTaskId: zod.string().min(1).optional(),
+    outputMode: zod.enum(['compact', 'verbose']).optional(),
     limit: zod.number().int().positive().optional(),
     timelineLimit: zod.number().int().positive().optional(),
     evidenceLimit: zod.number().int().positive().optional(),
@@ -56,6 +59,7 @@ export const manageReverseTaskTool = defineTool({
   handler: async (request, response) => {
     const runtime = getJSHookRuntime();
     const {action} = request.params;
+    const outputMode = request.params.outputMode ?? 'verbose';
     const requireTaskId = (): string => {
       if (!request.params.taskId) {
         throw new Error(`taskId is required when action="${action}"`);
@@ -73,7 +77,13 @@ export const manageReverseTaskTool = defineTool({
     };
     const writeJson = (payload: Record<string, unknown>) => {
       response.appendResponseLine('```json');
-      response.appendResponseLine(JSON.stringify(payload, null, 2));
+      response.appendResponseLine(JSON.stringify(compactAgentPayload(compactManagePayload(action, {
+        responseSummary: buildManageSummaryText(action, payload),
+        diagnostics: buildTaskDiagnostics(action, outputMode, typeof payload.taskId === 'string' ? payload.taskId : undefined),
+        ...buildManageContinuation(action, payload, buildManageSummaryText(action, payload)),
+        ...payload,
+        outputMode,
+      }, outputMode), outputMode), null, 2));
       response.appendResponseLine('```');
     };
 
@@ -105,6 +115,7 @@ export const manageReverseTaskTool = defineTool({
       writeJson({
         action,
         items,
+        artifacts: ['artifacts/tasks/<taskId>/'],
         agentGuidance: buildManageTaskAgentHints({action, itemCount: items.length}),
       });
       return;
@@ -118,6 +129,7 @@ export const manageReverseTaskTool = defineTool({
       writeJson({
         action,
         ...result,
+        artifacts: taskArtifacts,
         agentGuidance: buildManageTaskAgentHints({
           action,
           taskId: result.taskId,
@@ -135,6 +147,7 @@ export const manageReverseTaskTool = defineTool({
       writeJson({
         action,
         ...result,
+        artifacts: taskArtifacts,
         agentGuidance: buildManageTaskAgentHints({
           action,
           taskId: result.taskId,
@@ -152,6 +165,7 @@ export const manageReverseTaskTool = defineTool({
         ok: true,
         action,
         ...result,
+        artifacts: ['state.json', 'report.md'],
         agentGuidance: buildManageTaskAgentHints({
           action,
           taskId: result.taskId,
@@ -165,13 +179,13 @@ export const manageReverseTaskTool = defineTool({
 
     if (action === 'archive') {
       const result = await archiveReverseTask(runtime.reverseTaskStore, requireTaskId());
-      writeJson({ok: true, action, ...result, agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})});
+      writeJson({ok: true, action, ...result, artifacts: ['task.json'], agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})});
       return;
     }
 
     if (action === 'restore') {
       const result = await restoreReverseTask(runtime.reverseTaskStore, requireTaskId());
-      writeJson({ok: true, action, ...result, agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})});
+      writeJson({ok: true, action, ...result, artifacts: ['task.json'], agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})});
       return;
     }
 
@@ -186,6 +200,7 @@ export const manageReverseTaskTool = defineTool({
         ok: true,
         action,
         items,
+        artifacts: ['task.json'],
         agentGuidance: buildManageTaskAgentHints({action, itemCount: items.length}),
       });
       return;
@@ -198,7 +213,7 @@ export const manageReverseTaskTool = defineTool({
         request.params.tags ?? [],
         {replace: request.params.replaceTags},
       );
-      writeJson({ok: true, action, ...result, agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})});
+      writeJson({ok: true, action, ...result, artifacts: ['task.json'], agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})});
       return;
     }
 
@@ -206,7 +221,7 @@ export const manageReverseTaskTool = defineTool({
       const result = await pruneReverseTasks(runtime.reverseTaskStore, {
         olderThanDays: request.params.pruneOlderThanDays,
       });
-      writeJson({ok: true, action, ...result, agentGuidance: buildManageTaskAgentHints({action})});
+      writeJson({ok: true, action, ...result, artifacts: ['artifacts/tasks/<archived-task-id>/'], agentGuidance: buildManageTaskAgentHints({action})});
       return;
     }
 
@@ -216,6 +231,7 @@ export const manageReverseTaskTool = defineTool({
         ok: true,
         action,
         ...result,
+        artifacts: taskArtifacts,
         agentGuidance: buildManageTaskAgentHints({
           action,
           taskId: result.leftTaskId,
@@ -237,7 +253,7 @@ export const manageReverseTaskTool = defineTool({
         nextStepHint: request.params.nextStepHint,
         successCriteria: request.params.successCriteria,
       });
-      writeJson({ok: true, action, ...result, agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})});
+      writeJson({ok: true, action, ...result, artifacts: ['state.json', 'report.md'], agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})});
       return;
     }
 
@@ -254,7 +270,7 @@ export const manageReverseTaskTool = defineTool({
         next: request.params.next,
         detail: request.params.detail,
       });
-      writeJson({ok: true, action, ...result, agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})});
+      writeJson({ok: true, action, ...result, artifacts: ['timeline.jsonl', 'report.md'], agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})});
     }
   },
 });

@@ -91,12 +91,39 @@ describe('doctor cli', () => {
       const progressLines: string[] = [];
       const progressHandled = await executeKnowledgeCliCommand({manageReverseTask: 'progress', taskId: 'task-cli-001'}, (line) => progressLines.push(line));
       assert.strictEqual(progressHandled, true);
-      const progressPayload = JSON.parse(progressLines[0]) as {action: string; currentStage: string; nextStepHint: string; reasoning: string[]; agentGuidance?: {recommendedTool?: string}};
+      const progressPayload = JSON.parse(progressLines[0]) as {action: string; currentStage: string; nextStepHint: string; reasoning: string[]; outcome?: string; shouldResume?: boolean; nextBestTool?: string; detailLevel?: string; routeGuard?: {preferredToolClass?: string; routeHint?: string}; continuation?: {tool?: string; ready?: boolean; actionKey?: string; toolClass?: string; routeHint?: string; invoke?: {tool?: string; params?: Record<string, unknown>}}; agentGuidance?: {recommendedTool?: string; recommendedStrategy?: string; toolClass?: string; routeHint?: string}};
       assert.strictEqual(progressPayload.action, 'progress');
       assert.strictEqual(progressPayload.currentStage, 'Rebuild');
       assert.strictEqual(progressPayload.nextStepHint, 'export_rebuild_bundle');
       assert.ok(Array.isArray(progressPayload.reasoning));
+      assert.strictEqual(progressPayload.outcome, 'success');
+      assert.strictEqual(progressPayload.shouldResume, true);
+      assert.strictEqual(progressPayload.nextBestTool, 'export_rebuild_bundle');
+      assert.strictEqual(progressPayload.detailLevel, 'standard');
+      assert.strictEqual(progressPayload.routeGuard?.preferredToolClass, 'rebuild');
+      assert.strictEqual(progressPayload.routeGuard?.routeHint, 'switch_to_rebuild');
+      assert.strictEqual(progressPayload.continuation?.ready, true);
+      assert.strictEqual(progressPayload.continuation?.tool, 'export_rebuild_bundle');
+      assert.strictEqual(progressPayload.continuation?.actionKey, 'export_rebuild_bundle');
+      assert.strictEqual(progressPayload.continuation?.invoke?.tool, 'export_rebuild_bundle');
+      assert.deepStrictEqual(progressPayload.continuation?.invoke?.params, {taskId: 'task-cli-001'});
+      assert.strictEqual(progressPayload.continuation?.toolClass, 'rebuild');
+      assert.strictEqual(progressPayload.continuation?.routeHint, 'switch_to_rebuild');
       assert.strictEqual(progressPayload.agentGuidance?.recommendedTool, 'export_rebuild_bundle');
+      assert.strictEqual(progressPayload.agentGuidance?.recommendedStrategy, 'rebuild-first');
+      assert.strictEqual(progressPayload.agentGuidance?.toolClass, 'rebuild');
+      assert.strictEqual(progressPayload.agentGuidance?.routeHint, 'switch_to_rebuild');
+
+      const compactLines: string[] = [];
+      const compactHandled = await executeKnowledgeCliCommand(
+        {manageReverseTask: 'summarize', taskId: 'task-cli-001', outputMode: 'compact'},
+        (line) => compactLines.push(line),
+      );
+      assert.strictEqual(compactHandled, true);
+      const compactPayload = JSON.parse(compactLines[0]) as {outputMode?: string; recentTimeline?: unknown[]; recentEvidence?: unknown[]};
+      assert.strictEqual(compactPayload.outputMode, 'compact');
+      assert.strictEqual(compactPayload.recentTimeline, undefined);
+      assert.strictEqual(compactPayload.recentEvidence, undefined);
 
       await assert.rejects(
         () => executeKnowledgeCliCommand({manageReverseTask: 'search'}, () => undefined),
@@ -139,6 +166,10 @@ describe('doctor cli', () => {
       }, (line) => firstLines.push(line));
       assert.strictEqual(firstHandled, true);
       const firstPayload = JSON.parse(firstLines[0]) as {
+        errorCode?: string;
+        errorType?: string;
+        retryable?: boolean;
+        blockedBy?: string;
         execution?: {
           checkpoint?: {status: string; failedStepKey?: string; failureType?: string; retryable?: boolean};
           failedStep?: {tool: string; failureType?: string; retryable?: boolean};
@@ -150,6 +181,10 @@ describe('doctor cli', () => {
       assert.strictEqual(firstPayload.execution?.checkpoint?.failureType, 'tool_error');
       assert.strictEqual(firstPayload.execution?.checkpoint?.retryable, true);
       assert.strictEqual(firstPayload.execution?.failedStep?.tool, 'inject_hook');
+      assert.strictEqual(firstPayload.errorCode, 'tool_error');
+      assert.strictEqual(firstPayload.errorType, 'tool_error');
+      assert.strictEqual(firstPayload.retryable, true);
+      assert.strictEqual(firstPayload.blockedBy, 'tooling');
       assert.ok(firstPayload.execution?.recovery?.recommendedCommand?.includes('--execute --resume'));
       assert.strictEqual(firstPayload.execution?.recovery?.shouldResume, true);
 
@@ -215,6 +250,7 @@ describe('doctor cli', () => {
         orchestrateReverseTask: 'task-cli-orchestrate-001',
         execute: true,
         resume: true,
+        outputMode: 'compact',
         stopOnError: false,
         onlyStep: ['inject_hook'],
         includeSummary: true,
@@ -229,15 +265,31 @@ describe('doctor cli', () => {
       assert.strictEqual(handled, true);
       const payload = JSON.parse(lines[0]) as {
         taskId: string;
+        outputMode?: string;
+        outcome?: string;
+        shouldResume?: boolean;
+        nextBestTool?: string;
+        detailLevel?: string;
+        agentGuidance?: unknown;
+        continuation?: {tool?: string; ready?: boolean; actionKey?: string};
         execution?: {executed: boolean; resumed: boolean; checkpoint?: {status: string}};
         summary?: {taskId: string};
         orchestration: {primaryStep: {tool: string}};
       };
       assert.strictEqual(payload.taskId, 'task-cli-orchestrate-001');
+      assert.strictEqual(payload.outputMode, 'compact');
+      assert.strictEqual(payload.outcome, 'success');
+      assert.strictEqual(payload.shouldResume, false);
+      assert.strictEqual(payload.nextBestTool, undefined);
+      assert.strictEqual(payload.detailLevel, 'minimal');
+      assert.strictEqual(payload.agentGuidance, undefined);
+      assert.strictEqual(payload.continuation?.ready, true);
+      assert.strictEqual(payload.continuation?.tool, 'inject_hook');
+      assert.strictEqual(payload.continuation?.actionKey, 'inject_hook');
       assert.strictEqual(payload.execution?.executed, true);
       assert.strictEqual(payload.execution?.resumed, true);
       assert.strictEqual(payload.execution?.checkpoint?.status, 'passed');
-      assert.strictEqual(payload.summary?.taskId, 'task-cli-orchestrate-001');
+      assert.strictEqual(payload.summary, undefined);
       assert.strictEqual(payload.orchestration.primaryStep.tool, 'inject_hook');
     } finally {
       if (originalArtifactsDir === undefined) {

@@ -73,16 +73,42 @@ describe('orchestrate_reverse_task tool', () => {
       const payload = JSON.parse(response.lines[1] ?? '{}') as {
         ok: boolean;
         currentStage: string;
+        responseSummary?: string;
+        diagnostics?: Record<string, unknown>;
+        outcome?: string;
+        shouldResume?: boolean;
+        shouldSwitchStrategy?: boolean;
+        nextBestTool?: string;
+        detailLevel?: string;
+        routeGuard?: {preferredToolClass?: string; routeHint?: string; avoidTools?: string[]};
+        continuation?: {ready?: boolean; tool?: string; strategy?: string; toolClass?: string; routeHint?: string; invoke?: {tool?: string; params?: Record<string, unknown>}};
         orchestration: {primaryStep: {tool: string}; suggestedSteps: Array<{tool: string}>};
-        summary?: {taskId: string};
-        agentGuidance?: {recommendedTool?: string; recommendedParams?: Record<string, unknown>; resumeHint?: string; confidence?: number};
+        agentGuidance?: {recommendedTool?: string; recommendedParams?: Record<string, unknown>; recommendedStrategy?: string; resumeHint?: string; confidence?: number; toolClass?: string; routeHint?: string};
       };
       assert.strictEqual(payload.ok, true);
       assert.strictEqual(payload.currentStage, 'Rebuild');
       assert.strictEqual(payload.orchestration.primaryStep.tool, 'export_rebuild_bundle');
       assert.strictEqual(payload.orchestration.suggestedSteps[0]?.tool, 'manage_reverse_task');
-      assert.strictEqual(payload.summary?.taskId, 'task-orchestrate-001');
+      assert.ok(payload.responseSummary);
+      assert.ok(payload.diagnostics);
+      assert.strictEqual(payload.outcome, 'success');
+      assert.strictEqual(payload.shouldResume, false);
+      assert.strictEqual(payload.shouldSwitchStrategy, false);
+      assert.strictEqual(payload.nextBestTool, 'export_rebuild_bundle');
+      assert.strictEqual(payload.detailLevel, 'standard');
+      assert.strictEqual(payload.routeGuard?.preferredToolClass, 'rebuild');
+      assert.strictEqual(payload.routeGuard?.routeHint, 'switch_to_rebuild');
+      assert.strictEqual(payload.continuation?.ready, true);
+      assert.strictEqual(payload.continuation?.tool, 'export_rebuild_bundle');
+      assert.strictEqual(payload.continuation?.strategy, 'rebuild-first');
+      assert.strictEqual(payload.continuation?.invoke?.tool, 'export_rebuild_bundle');
+      assert.deepStrictEqual(payload.continuation?.invoke?.params, {taskId: 'task-orchestrate-001'});
+      assert.strictEqual(payload.continuation?.toolClass, 'rebuild');
+      assert.strictEqual(payload.continuation?.routeHint, 'switch_to_rebuild');
       assert.strictEqual(payload.agentGuidance?.recommendedTool, 'export_rebuild_bundle');
+      assert.strictEqual(payload.agentGuidance?.recommendedStrategy, 'rebuild-first');
+      assert.strictEqual(payload.agentGuidance?.toolClass, 'rebuild');
+      assert.strictEqual(payload.agentGuidance?.routeHint, 'switch_to_rebuild');
       assert.deepStrictEqual(payload.agentGuidance?.recommendedParams, {taskId: 'task-orchestrate-001'});
       assert.ok(String(payload.agentGuidance?.resumeHint).includes('--orchestrateReverseTask task-orchestrate-001'));
       assert.ok((payload.agentGuidance?.confidence ?? 0) > 0.8);
@@ -132,6 +158,10 @@ describe('orchestrate_reverse_task tool', () => {
       }, firstResponse as unknown as Parameters<typeof orchestrateReverseTaskTool.handler>[1], {} as Parameters<typeof orchestrateReverseTaskTool.handler>[2]);
 
       const firstPayload = JSON.parse(firstResponse.lines[1] ?? '{}') as {
+        errorCode?: string;
+        errorType?: string;
+        retryable?: boolean;
+        blockedBy?: string;
         ok: boolean;
         execution?: {
           executed: boolean;
@@ -145,6 +175,10 @@ describe('orchestrate_reverse_task tool', () => {
       assert.strictEqual(firstPayload.execution?.failedStep?.tool, 'understand_code');
       assert.strictEqual(firstPayload.execution?.failedStep?.failureType, 'tool_error');
       assert.strictEqual(firstPayload.execution?.failedStep?.retryable, true);
+      assert.strictEqual(firstPayload.errorCode, 'tool_error');
+      assert.strictEqual(firstPayload.errorType, 'tool_error');
+      assert.strictEqual(firstPayload.retryable, true);
+      assert.strictEqual(firstPayload.blockedBy, 'tooling');
       assert.ok((firstPayload.execution as {recovery?: {recommendedCommand?: string}} | undefined)?.recovery?.recommendedCommand?.includes('--execute --resume'));
       assert.strictEqual(firstPayload.execution?.checkpoint?.status, 'failed');
       assert.strictEqual(firstPayload.execution?.checkpoint?.failureType, 'tool_error');
@@ -378,6 +412,111 @@ describe('orchestrate_reverse_task tool', () => {
         assert.strictEqual(payload.orchestration.primaryStep.tool, testCase.tool);
         assert.strictEqual(payload.orchestration.primaryStep.key, testCase.key);
       }
+    } finally {
+      runtime.reverseTaskStore = originalStore;
+      await rm(rootDir, {recursive: true, force: true});
+    }
+  });
+
+  it('supports compact orchestration output and exposes fallback steps for env errors', async () => {
+    const rootDir = await mkdtemp(path.join(tmpdir(), 'jsreverser-orchestrate-task-compact-'));
+    const runtime = getJSHookRuntime();
+    const originalStore = runtime.reverseTaskStore;
+    runtime.reverseTaskStore = new ReverseTaskStore({rootDir});
+    try {
+      await startReverseTaskTool.handler({
+        params: {
+          taskId: 'task-orchestrate-compact-001',
+          taskSlug: 'orchestrate-compact-demo',
+          targetUrl: 'https://example.com/api/sign',
+          goal: 'compact output',
+          targetContext: {
+            targetRequest: {
+              method: 'POST',
+              url: 'https://example.com/api/sign',
+            },
+          },
+        },
+      }, makeResponse() as unknown as Parameters<typeof startReverseTaskTool.handler>[1], {} as Parameters<typeof startReverseTaskTool.handler>[2]);
+
+      await updateReverseTaskState(runtime.reverseTaskStore, {
+        taskId: 'task-orchestrate-compact-001',
+        currentStage: 'Patch',
+        status: 'partial',
+        currentSummary: 'ReferenceError: window is not defined',
+        nextStepHint: 'understand_code',
+      });
+
+      const compactResponse = makeResponse();
+      await orchestrateReverseTaskTool.handler({
+        params: {
+          taskId: 'task-orchestrate-compact-001',
+          outputMode: 'compact',
+        },
+      }, compactResponse as unknown as Parameters<typeof orchestrateReverseTaskTool.handler>[1], {} as Parameters<typeof orchestrateReverseTaskTool.handler>[2]);
+
+      const compactPayload = JSON.parse(compactResponse.lines[1] ?? '{}') as {
+        responseSummary?: unknown;
+        detailLevel?: string;
+        diagnostics?: Record<string, unknown>;
+        nextBestTool?: string;
+        fallbackPlan?: unknown;
+        agentGuidance?: unknown;
+        orchestration: {suggestedSteps: Array<{tool: string; reason?: string}>};
+      };
+      assert.ok(typeof compactPayload.responseSummary === 'string');
+      assert.strictEqual(compactPayload.detailLevel, 'minimal');
+      assert.ok(compactPayload.diagnostics);
+      assert.strictEqual(compactPayload.nextBestTool, undefined);
+      assert.strictEqual(compactPayload.fallbackPlan, undefined);
+      assert.strictEqual(compactPayload.agentGuidance, undefined);
+      assert.ok(compactPayload.orchestration.suggestedSteps.every((step) => step.reason === undefined));
+
+      const fallbackResponse = makeResponse();
+      await orchestrateReverseTaskTool.handler({
+        params: {
+          taskId: 'task-orchestrate-compact-001',
+          execute: true,
+          onlySteps: ['diff_env_requirements'],
+          executionOverrides: {
+            diff_env_requirements: {
+              status: 'error',
+              error: 'window is not defined',
+            },
+          },
+        },
+      }, fallbackResponse as unknown as Parameters<typeof orchestrateReverseTaskTool.handler>[1], {} as Parameters<typeof orchestrateReverseTaskTool.handler>[2]);
+
+      const fallbackPayload = JSON.parse(fallbackResponse.lines[1] ?? '{}') as {
+        outcome?: string;
+        shouldResume?: boolean;
+        shouldSwitchStrategy?: boolean;
+        nextBestTool?: string;
+        detailLevel?: string;
+        routeGuard?: {preferredToolClass?: string; routeHint?: string};
+        continuation?: {ready?: boolean; tool?: string; strategy?: string; actionKey?: string; toolClass?: string; routeHint?: string; invoke?: {tool?: string; params?: Record<string, unknown>}};
+        agentGuidance?: {recommendedStrategy?: string; toolClass?: string; routeHint?: string};
+        fallbackPlan?: {reason: string; recommendedStrategy?: string; steps: Array<{tool: string}>};
+      };
+      assert.strictEqual(fallbackPayload.outcome, 'partial');
+      assert.strictEqual(fallbackPayload.shouldResume, true);
+      assert.strictEqual(fallbackPayload.shouldSwitchStrategy, true);
+      assert.strictEqual(fallbackPayload.nextBestTool, 'diff_env_requirements');
+      assert.strictEqual(fallbackPayload.detailLevel, 'standard');
+      assert.strictEqual(fallbackPayload.routeGuard?.preferredToolClass, 'task');
+      assert.strictEqual(fallbackPayload.routeGuard?.routeHint, 'stay_on_task_flow');
+      assert.strictEqual(fallbackPayload.continuation?.ready, true);
+      assert.strictEqual(fallbackPayload.continuation?.tool, 'diff_env_requirements');
+      assert.strictEqual(fallbackPayload.continuation?.strategy, 'env-fix');
+      assert.strictEqual(fallbackPayload.continuation?.actionKey, 'diff_env_requirements');
+      assert.strictEqual(fallbackPayload.continuation?.invoke?.tool, 'diff_env_requirements');
+      assert.strictEqual(fallbackPayload.continuation?.toolClass, 'task');
+      assert.strictEqual(fallbackPayload.continuation?.routeHint, 'stay_on_task_flow');
+      assert.strictEqual(fallbackPayload.agentGuidance?.recommendedStrategy, 'env-fix');
+      assert.ok(fallbackPayload.fallbackPlan);
+      assert.strictEqual(fallbackPayload.fallbackPlan?.recommendedStrategy, 'env-fix');
+      assert.ok(fallbackPayload.fallbackPlan?.steps.some((step) => step.tool === 'diff_env_requirements'));
+      assert.ok(fallbackPayload.fallbackPlan?.steps.some((step) => step.tool === 'manage_reverse_task'));
     } finally {
       runtime.reverseTaskStore = originalStore;
       await rm(rootDir, {recursive: true, force: true});

@@ -138,6 +138,9 @@ For durable task artifacts and resumable work:
 - **Use `manage_reverse_task` as the default entry** for all list / get / summarize / progress / update / timeline / archive / restore / search / tag / prune / compare task flows.
 - `manage_reverse_task`: aggregated reverse-task entry for reverse-task lifecycle and lookup flows
   - responses now include `agentGuidance` with `status / summary / recommendedNextAction / recommendedTool / recommendedParams / confidence / resumeHint`
+  - `agentGuidance.recommendedStrategy` points the model to the next orchestration template directly
+  - responses also include `artifacts` so agent callers know which task files matter next
+  - `outputMode: "compact" | "verbose"` is recommended for agent callers, especially on `get / summarize`
   - `action: "list"`
   - `action: "get"`
   - `action: "summarize"`
@@ -150,6 +153,8 @@ For durable task artifacts and resumable work:
   - `action: "prune"`
   - `action: "compare"`
 - `orchestrate_reverse_task`: high-level orchestration entry that syncs task state, returns the next-step plan, and can also run it directly with `execute=true`, persist a checkpoint, and continue from it with `resume=true`; failures now include recovery guidance, step-level controls are available through `skipSteps`, `fromStep`, and `onlySteps`, and `strategy` can switch between `observe-first`, `rebuild-first`, `env-fix`, `artifact-sync`, and `evidence-only`
+  - `outputMode: "compact" | "verbose"` lets agent callers trade detail for lower token cost
+  - failed executions now also expose `fallbackPlan` so the model can pivot without replanning from scratch
 - Task CLI shortcuts:
   - `--manageReverseTask list`
   - `--manageReverseTask get --taskId <taskId>`
@@ -192,7 +197,18 @@ Bring browser evidence back to a local Node workflow.
 - `export_rebuild_bundle`
 - `diff_env_requirements` — now also returns `patchSuggestions` with minimal environment shim snippets
 - `get_rebuild_health_report` — aggregates current stage, env blockers, first divergence, `patchSuggestions`, and `evidenceAggregates`
+- `get_rebuild_health_report` also supports `outputMode: "compact"` for lower-cost diagnostic loops
+- `agentGuidance` now also includes `recommendedStrategy` for direct follow-up orchestration
+- `fallbackPlan` now also exposes `recommendedStrategy` on orchestration failures
 - `manage_reverse_task`, `orchestrate_reverse_task`, and `get_rebuild_health_report` now expose a shared `agentGuidance` block so models can continue with less prompt-side interpretation
+- `agentGuidance` now also includes `toolClass / routeHint / avoidTools` to keep model routing on the reverse-engineering main path.
+- These three tools now also expose shared top-level `responseSummary` and `diagnostics` fields; `responseSummary` is reserved for agent-facing continuation hints without overwriting business-level `summary` objects.
+- They also expose shared continuation fields: `outcome`, `shouldResume`, `shouldSwitchStrategy`, `nextBestTool`, and `nextBestParams`.
+- They also expose a shared `continuation` object: `{ ready, reason, tool, params, strategy, resumeCommand }`.
+- `continuation` now also exposes `invoke: { tool, params }` so agents can execute the next hop directly.
+- They now also expose a shared failure contract: `errorCode`, `errorType`, `retryable`, `blockedBy`, plus `detailLevel` and `continuation.actionKey`.
+- `compact` mode is now slimmer: it keeps `responseSummary`, `diagnostics`, critical status fields, and `continuation`, while trimming redundant next-step blocks and switching `detailLevel` to `minimal`.
+- A shared top-level `routeGuard` is also exposed with `preferredToolClass / routeHint / avoidTools` for routing decisions.
 - `record_reverse_evidence`: persist key hook / network / script observations into task artifacts so later summarize / progress / orchestration steps can reuse them. Summary/query responses now also expose deduped `evidenceAggregates` for top URLs, top functions, and env blockers.
 
 ### Page Automation

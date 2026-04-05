@@ -66,25 +66,46 @@ describe('manage_reverse_task tool', () => {
       await manageReverseTaskTool.handler({
         params: {action: 'list'},
       }, listResponse as unknown as Parameters<typeof manageReverseTaskTool.handler>[1], {} as Parameters<typeof manageReverseTaskTool.handler>[2]);
-      const listPayload = JSON.parse(listResponse.lines[1] ?? '{}') as {action: string; items: Array<{taskId: string}>};
+      const listPayload = JSON.parse(listResponse.lines[1] ?? '{}') as {action: string; items: Array<{taskId: string}>; responseSummary?: string; diagnostics?: Record<string, unknown>};
       assert.strictEqual(listPayload.action, 'list');
       assert.strictEqual(listPayload.items[0]?.taskId, 'task-manage-001');
+      assert.ok(Array.isArray((listPayload as {artifacts?: string[]}).artifacts));
+      assert.ok(typeof listPayload.responseSummary === 'string');
+      assert.ok(listPayload.diagnostics);
 
       const getResponse = makeResponse();
       await manageReverseTaskTool.handler({
         params: {action: 'get', taskId: 'task-manage-001'},
       }, getResponse as unknown as Parameters<typeof manageReverseTaskTool.handler>[1], {} as Parameters<typeof manageReverseTaskTool.handler>[2]);
-      const getPayload = JSON.parse(getResponse.lines[1] ?? '{}') as {action: string; taskId: string};
+      const getPayload = JSON.parse(getResponse.lines[1] ?? '{}') as {action: string; taskId: string; artifacts?: string[]; responseSummary?: string; diagnostics?: Record<string, unknown>};
       assert.strictEqual(getPayload.action, 'get');
       assert.strictEqual(getPayload.taskId, 'task-manage-001');
+      assert.ok(getPayload.artifacts?.includes('task.json'));
+      assert.ok(typeof getPayload.responseSummary === 'string');
+      assert.ok(getPayload.diagnostics);
 
       const progressResponse = makeResponse();
       await manageReverseTaskTool.handler({
         params: {action: 'progress', taskId: 'task-manage-001'},
       }, progressResponse as unknown as Parameters<typeof manageReverseTaskTool.handler>[1], {} as Parameters<typeof manageReverseTaskTool.handler>[2]);
-      const progressPayload = JSON.parse(progressResponse.lines[1] ?? '{}') as {action: string; currentStage: string};
+      const progressPayload = JSON.parse(progressResponse.lines[1] ?? '{}') as {action: string; currentStage: string; responseSummary?: string; diagnostics?: Record<string, unknown>; outcome?: string; shouldResume?: boolean; nextBestTool?: string; detailLevel?: string; routeGuard?: {preferredToolClass?: string; routeHint?: string}; continuation?: {ready?: boolean; tool?: string; actionKey?: string; toolClass?: string; routeHint?: string; invoke?: {tool?: string; params?: Record<string, unknown>}}};
       assert.strictEqual(progressPayload.action, 'progress');
       assert.strictEqual(progressPayload.currentStage, 'Rebuild');
+      assert.ok(typeof progressPayload.responseSummary === 'string');
+      assert.ok(progressPayload.diagnostics);
+      assert.strictEqual(progressPayload.outcome, 'success');
+      assert.strictEqual(progressPayload.shouldResume, true);
+      assert.strictEqual(progressPayload.nextBestTool, 'export_rebuild_bundle');
+      assert.strictEqual(progressPayload.detailLevel, 'standard');
+      assert.strictEqual(progressPayload.routeGuard?.preferredToolClass, 'rebuild');
+      assert.strictEqual(progressPayload.routeGuard?.routeHint, 'switch_to_rebuild');
+      assert.strictEqual(progressPayload.continuation?.ready, true);
+      assert.strictEqual(progressPayload.continuation?.tool, 'export_rebuild_bundle');
+      assert.strictEqual(progressPayload.continuation?.actionKey, 'export_rebuild_bundle');
+      assert.strictEqual(progressPayload.continuation?.invoke?.tool, 'export_rebuild_bundle');
+      assert.deepStrictEqual(progressPayload.continuation?.invoke?.params, {taskId: 'task-manage-001'});
+      assert.strictEqual(progressPayload.continuation?.toolClass, 'rebuild');
+      assert.strictEqual(progressPayload.continuation?.routeHint, 'switch_to_rebuild');
 
       const updateResponse = makeResponse();
       await manageReverseTaskTool.handler({
@@ -119,9 +140,12 @@ describe('manage_reverse_task tool', () => {
       await manageReverseTaskTool.handler({
         params: {action: 'summarize', taskId: 'task-manage-001'},
       }, summarizeResponse as unknown as Parameters<typeof manageReverseTaskTool.handler>[1], {} as Parameters<typeof manageReverseTaskTool.handler>[2]);
-      const summarizePayload = JSON.parse(summarizeResponse.lines[1] ?? '{}') as {action: string; taskId: string; reasoning: string[]};
+      const summarizePayload = JSON.parse(summarizeResponse.lines[1] ?? '{}') as {action: string; taskId: string; reasoning: string[]; artifacts?: string[]; responseSummary?: string; diagnostics?: Record<string, unknown>};
       assert.strictEqual(summarizePayload.action, 'summarize');
       assert.strictEqual(summarizePayload.taskId, 'task-manage-001');
+      assert.ok(summarizePayload.artifacts?.includes('report.md'));
+      assert.ok(typeof summarizePayload.responseSummary === 'string');
+      assert.ok(summarizePayload.diagnostics);
 
       const state = JSON.parse(await readFile(path.join(rootDir, 'task-manage-001', 'state.json'), 'utf8')) as Record<string, unknown>;
       assert.strictEqual(state.currentStage, 'Patch');
@@ -276,5 +300,61 @@ describe('manage_reverse_task tool', () => {
         taskId: 'task-x',
       },
     }, response as unknown as Parameters<typeof manageReverseTaskTool.handler>[1], {} as Parameters<typeof manageReverseTaskTool.handler>[2]), /at least one mutable field is required/);
+  });
+
+  it('supports compact output for get and summarize actions', async () => {
+    const rootDir = await mkdtemp(path.join(tmpdir(), 'jsreverser-manage-task-compact-'));
+    const runtime = getJSHookRuntime();
+    const originalStore = runtime.reverseTaskStore;
+    runtime.reverseTaskStore = new ReverseTaskStore({rootDir});
+    try {
+      await startReverseTaskTool.handler({
+        params: {
+          taskId: 'task-manage-compact-001',
+          taskSlug: 'compact-demo',
+          targetUrl: 'https://example.com/api/sign',
+          goal: 'compact task tool',
+          targetContext: {
+            targetRequest: {
+              method: 'POST',
+              url: 'https://example.com/api/sign',
+            },
+          },
+        },
+      }, makeResponse() as unknown as Parameters<typeof startReverseTaskTool.handler>[1], {} as Parameters<typeof startReverseTaskTool.handler>[2]);
+
+      const getResponse = makeResponse();
+      await manageReverseTaskTool.handler({
+        params: {action: 'get', taskId: 'task-manage-compact-001', outputMode: 'compact'},
+      }, getResponse as unknown as Parameters<typeof manageReverseTaskTool.handler>[1], {} as Parameters<typeof manageReverseTaskTool.handler>[2]);
+      const getPayload = JSON.parse(getResponse.lines[1] ?? '{}') as {
+        outputMode?: string;
+        recentTimeline?: unknown[];
+        recentEvidence?: unknown[];
+        targetContext?: unknown;
+      };
+      assert.strictEqual(getPayload.outputMode, 'compact');
+      assert.strictEqual(getPayload.recentTimeline, undefined);
+      assert.strictEqual(getPayload.recentEvidence, undefined);
+      assert.strictEqual(getPayload.targetContext, undefined);
+
+      const summarizeResponse = makeResponse();
+      await manageReverseTaskTool.handler({
+        params: {action: 'summarize', taskId: 'task-manage-compact-001', outputMode: 'compact'},
+      }, summarizeResponse as unknown as Parameters<typeof manageReverseTaskTool.handler>[1], {} as Parameters<typeof manageReverseTaskTool.handler>[2]);
+      const summarizePayload = JSON.parse(summarizeResponse.lines[1] ?? '{}') as {
+        outputMode?: string;
+        recentTimeline?: unknown[];
+        recentEvidence?: unknown[];
+        reasoning?: unknown[];
+      };
+      assert.strictEqual(summarizePayload.outputMode, 'compact');
+      assert.strictEqual(summarizePayload.recentTimeline, undefined);
+      assert.strictEqual(summarizePayload.recentEvidence, undefined);
+      assert.strictEqual(summarizePayload.reasoning, undefined);
+    } finally {
+      runtime.reverseTaskStore = originalStore;
+      await rm(rootDir, {recursive: true, force: true});
+    }
   });
 });

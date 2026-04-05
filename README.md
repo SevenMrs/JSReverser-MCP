@@ -138,6 +138,9 @@
 - **默认入口就是 `manage_reverse_task`**：除初始化外，task 的 list / get / summarize / progress / update / timeline / archive / restore / search / tag / prune / compare 全部统一走这个入口
 - `manage_reverse_task`：聚合 task 相关常用动作，减少模型在多个 task tools 之间来回选择的 token 开销
   - 返回里会统一带 `agentGuidance`，包含 `status / summary / recommendedNextAction / recommendedTool / recommendedParams / confidence / resumeHint`
+  - `agentGuidance.recommendedStrategy` 会直接提示下一轮更适合的 orchestration 模板
+  - 返回里也会统一带 `artifacts`，提示本轮主要读取/写入了哪些 task 产物
+  - `outputMode: "compact" | "verbose"`：对大模型默认推荐 `compact`，尤其是 `get / summarize`
   - `action: "list"`：查看所有 task 的阶段、状态、下一步和最近更新时间
   - `action: "get"`：读取任务状态、目标上下文、最近 timeline 和 evidence 摘要
   - `action: "summarize"`：把当前任务压缩成一页摘要，方便续跑前快速对齐上下文
@@ -150,6 +153,8 @@
   - `action: "prune"`：删除已归档任务
   - `action: "compare"`：比较两个任务的目标请求、函数命中和证据差异
 - `orchestrate_reverse_task`：高层自动编排入口；默认先同步 task 状态并生成执行序列，也支持 `execute=true` 直接串行执行、写回 checkpoint，并在 `resume=true` 时从上次失败步骤续跑；失败时会返回 recovery 建议，还支持 `skipSteps` / `fromStep` / `onlySteps` 做步骤级控制，也支持通过 `strategy` 快速切到 `observe-first` / `rebuild-first` / `env-fix` / `artifact-sync` / `evidence-only` 模板
+  - `outputMode: "compact" | "verbose"`：给大模型时可优先用 `compact`，减少非必要字段和说明文字
+  - 执行失败时会补 `fallbackPlan`，帮助模型直接切换到下一条更稳的链路
 - CLI 也统一成一个 task 入口：
   - `--manageReverseTask list`
   - `--manageReverseTask get --taskId <taskId>`
@@ -192,7 +197,18 @@
 - `export_rebuild_bundle`：导出本地复现工程所需的入口、补环境和证据材料。
 - `diff_env_requirements`：根据报错和观测能力比对当前缺失的环境能力，并返回 `patchSuggestions`，直接给出最小补环境片段。
 - `get_rebuild_health_report`：聚合当前阶段、env blockers、首个 divergence、`patchSuggestions` 和 `evidenceAggregates`，用于补环境前先做一次体检。
+- `get_rebuild_health_report` 也支持 `outputMode: "compact"`，适合把它作为 orchestration 失败后的快速诊断输入。
+- 现在 `agentGuidance` 还会直接给出 `recommendedStrategy`，方便下一轮直接调用 `--orchestrateReverseTask <taskId> --strategy ...`
+- `orchestrate_reverse_task` 的失败返回里，`fallbackPlan` 现在也会带 `recommendedStrategy`
 - `manage_reverse_task` / `orchestrate_reverse_task` / `get_rebuild_health_report` 现在都补了统一的 `agentGuidance`，更适合大模型直接续推而不是先自己解释一遍结果。
+- `agentGuidance` 现在还会补 `toolClass / routeHint / avoidTools`，用于把模型继续约束在 reverse 主链路，减少误跳到无关工具。
+- 这三个工具现在也统一补了 `responseSummary` 和 `diagnostics` 顶层字段；其中 `responseSummary` 专门留给模型快速判断结果，而不会覆盖业务语义上的 `summary` 对象。
+- 现在还会补统一的续推字段：`outcome`、`shouldResume`、`shouldSwitchStrategy`、`nextBestTool`、`nextBestParams`，进一步减少模型自己读长结果做判断的成本。
+- 另外新增统一 `continuation` 对象：`{ ready, reason, tool, params, strategy, resumeCommand }`，方便模型直接取“下一跳”。
+- `continuation` 现在还会带 `invoke: { tool, params }`，方便模型零拼装直接调用下一跳。
+- 现在又补了一层统一失败契约：`errorCode` / `errorType` / `retryable` / `blockedBy`，并固定返回 `detailLevel` 与 `continuation.actionKey`，方便模型做更稳定的分支判断。
+- `compact` 模式现在进一步收紧：优先保留 `responseSummary`、`diagnostics`、关键状态和 `continuation`，去掉重复 next-step 冗余块，`detailLevel` 会降到 `minimal`。
+- 同时统一补 `routeGuard`，把 `preferredToolClass / routeHint / avoidTools` 直接提升到顶层，方便模型先做路由决策。
 - `record_reverse_evidence`：把 hook / network / script 的关键观察正式写回 task artifact，供后续 summarize / progress / orchestration 复用。现在 summary/query 还会给出去重后的 `evidenceAggregates`，方便快速看 top URLs、top functions 和 env blockers。
 
 ### 页面自动化

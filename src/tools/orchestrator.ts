@@ -3,6 +3,7 @@ import {buildOrchestrationAgentHints} from '../reverse/ReverseTaskAgentProtocol.
 import {zod} from '../third_party/index.js';
 
 import {ToolCategory} from './categories.js';
+import {buildOrchestrationContinuation, compactAgentPayload} from './response-builder.js';
 import {defineTool} from './ToolDefinition.js';
 import {getJSHookRuntime} from './runtime.js';
 
@@ -18,6 +19,7 @@ export const orchestrateReverseTaskTool = defineTool({
     resume: zod.boolean().optional(),
     stopOnError: zod.boolean().optional(),
     strategy: zod.enum(['observe-first', 'rebuild-first', 'env-fix', 'artifact-sync', 'evidence-only']).optional(),
+    outputMode: zod.enum(['compact', 'verbose']).optional(),
     skipSteps: zod.array(zod.string()).optional(),
     fromStep: zod.string().optional(),
     onlySteps: zod.array(zod.string()).optional(),
@@ -36,22 +38,40 @@ export const orchestrateReverseTaskTool = defineTool({
       resume: request.params.resume,
       stopOnError: request.params.stopOnError,
       strategy: request.params.strategy,
+      outputMode: request.params.outputMode,
       skipSteps: request.params.skipSteps,
       fromStep: request.params.fromStep,
       onlySteps: request.params.onlySteps,
       executionOverrides: request.params.executionOverrides,
     });
     response.appendResponseLine('```json');
-    response.appendResponseLine(JSON.stringify({
+    const agentGuidance = buildOrchestrationAgentHints({
+      taskId: result.taskId,
+      primaryStep: result.orchestration.primaryStep,
+      execution: result.execution,
+      confidence: result.advice.confidence,
+    });
+    response.appendResponseLine(JSON.stringify(compactAgentPayload({
       ok: true,
-      ...result,
-      agentGuidance: buildOrchestrationAgentHints({
+      responseSummary: request.params.outputMode === 'compact'
+        ? `已生成任务 ${result.taskId} 的 compact orchestration plan。`
+        : `已生成任务 ${result.taskId} 的 orchestration plan。`,
+      diagnostics: {
+        responseStatus: 'ok',
+        outputMode: result.outputMode,
         taskId: result.taskId,
-        primaryStep: result.orchestration.primaryStep,
-        execution: result.execution,
-        confidence: result.advice.confidence,
+        hasFallbackPlan: Boolean(result.fallbackPlan),
+        executed: Boolean(result.execution?.executed),
+      },
+      ...buildOrchestrationContinuation({
+        fallbackPlan: result.fallbackPlan,
+        failedStep: result.execution?.failedStep,
+        shouldResume: Boolean(result.execution?.recovery?.shouldResume),
+        agentGuidance,
       }),
-    }, null, 2));
+      ...result,
+      agentGuidance,
+    }, result.outputMode), null, 2));
     response.appendResponseLine('```');
   },
 });

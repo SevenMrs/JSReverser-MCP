@@ -6,6 +6,15 @@
 
 import type {YargsOptions} from './third_party/index.js';
 import {yargs, hideBin} from './third_party/index.js';
+import {
+  buildManageContinuation,
+  buildManageSummaryText,
+  buildOrchestrationContinuation,
+  buildTaskDiagnostics,
+  compactAgentPayload,
+  compactManagePayload,
+  type OutputMode,
+} from './tools/response-builder.js';
 
 export const cliOptions = {
   doctor: {
@@ -41,6 +50,11 @@ export const cliOptions = {
     type: 'string',
     choices: ['observe-first', 'rebuild-first', 'env-fix', 'artifact-sync', 'evidence-only'] as const,
     description: 'When used with --orchestrateReverseTask, apply a named orchestration strategy template.',
+  },
+  outputMode: {
+    type: 'string',
+    choices: ['compact', 'verbose'] as const,
+    description: 'When used with reverse-task agent flows, choose compact or verbose JSON output.',
   },
   skipStep: {
     type: 'array',
@@ -406,7 +420,6 @@ export async function executeKnowledgeCliCommand(
   args: Partial<CliArguments>,
   writeLine: (line: string) => void = (line) => console.log(line),
 ): Promise<boolean> {
-
   if (args.orchestrateReverseTask) {
     const {ReverseTaskStore} = await import('./reverse/ReverseTaskStore.js');
     const {buildOrchestrationAgentHints} = await import('./reverse/ReverseTaskAgentProtocol.js');
@@ -417,6 +430,7 @@ export async function executeKnowledgeCliCommand(
       resume: Boolean(args.resume),
       stopOnError: args.stopOnError,
       strategy: args.strategy as 'observe-first' | 'rebuild-first' | 'env-fix' | 'artifact-sync' | 'evidence-only' | undefined,
+      outputMode: args.outputMode as 'compact' | 'verbose' | undefined,
       skipSteps: Array.isArray(args.skipStep) ? args.skipStep.map(String) : undefined,
       fromStep: typeof args.fromStep === 'string' ? args.fromStep : undefined,
       onlySteps: Array.isArray(args.onlyStep) ? args.onlyStep.map(String) : undefined,
@@ -424,15 +438,32 @@ export async function executeKnowledgeCliCommand(
       persistState: args.persistState,
       executionOverrides: args.executionOverrides as Record<string, {status: 'ok' | 'error'; result?: string; error?: string}> | undefined,
     });
-    writeLine(JSON.stringify({
-      ...result,
-      agentGuidance: buildOrchestrationAgentHints({
+    const agentGuidance = buildOrchestrationAgentHints({
+      taskId: result.taskId,
+      primaryStep: result.orchestration.primaryStep,
+      execution: result.execution,
+      confidence: result.advice.confidence,
+    });
+    writeLine(JSON.stringify(compactAgentPayload({
+      responseSummary: args.outputMode === 'compact'
+        ? `已生成任务 ${result.taskId} 的 compact orchestration plan。`
+        : `已生成任务 ${result.taskId} 的 orchestration plan。`,
+      diagnostics: {
+        responseStatus: 'ok',
+        outputMode: result.outputMode,
         taskId: result.taskId,
-        primaryStep: result.orchestration.primaryStep,
-        execution: result.execution,
-        confidence: result.advice.confidence,
+        hasFallbackPlan: Boolean(result.fallbackPlan),
+        executed: Boolean(result.execution?.executed),
+      },
+      ...buildOrchestrationContinuation({
+        fallbackPlan: result.fallbackPlan,
+        failedStep: result.execution?.failedStep,
+        shouldResume: Boolean(result.execution?.recovery?.shouldResume),
+        agentGuidance,
       }),
-    }, null, 2));
+      ...result,
+      agentGuidance,
+    }, result.outputMode), null, 2));
     return true;
   }
 
@@ -451,6 +482,7 @@ export async function executeKnowledgeCliCommand(
     const timelineLimit = Number(args.reverseTimelineLimit ?? 10);
     const evidenceLimit = Number(args.reverseEvidenceLimit ?? 10);
     const action = String(args.manageReverseTask);
+    const outputMode = (args.outputMode === 'compact' ? 'compact' : 'verbose') as OutputMode;
     validateReverseTaskActionInput({
       action,
       taskId: typeof args.taskId === 'string' ? args.taskId : undefined,
@@ -475,7 +507,9 @@ export async function executeKnowledgeCliCommand(
         limit: typeof args.reverseTaskLimit === 'number' ? args.reverseTaskLimit : undefined,
         includeArchived: Boolean(args.includeArchived),
       });
-      writeLine(JSON.stringify({action, items, agentGuidance: buildManageTaskAgentHints({action, itemCount: items.length})}, null, 2));
+      const agentGuidance = buildManageTaskAgentHints({action, itemCount: items.length});
+      const summaryText = buildManageSummaryText(action, {items});
+      writeLine(JSON.stringify({responseSummary: summaryText, diagnostics: buildTaskDiagnostics(action, outputMode), ...buildManageContinuation(action, {agentGuidance}, summaryText), action, outputMode, items, artifacts: ['artifacts/tasks/<taskId>/'], agentGuidance}, null, 2));
       return true;
     }
 
@@ -484,15 +518,22 @@ export async function executeKnowledgeCliCommand(
         timelineLimit,
         evidenceLimit,
       });
-      writeLine(JSON.stringify({
+      const agentGuidance = buildManageTaskAgentHints({
         action,
+        taskId: result.taskId,
+        nextStepHint: String((result.state?.nextStepHint ?? 'manage_reverse_task:progress')),
+      });
+      const summaryText = buildManageSummaryText(action, result as unknown as Record<string, unknown>);
+      writeLine(JSON.stringify(compactAgentPayload(compactManagePayload(action, {
+        responseSummary: summaryText,
+        diagnostics: buildTaskDiagnostics(action, outputMode, result.taskId),
+        ...buildManageContinuation(action, {agentGuidance, ...result} as Record<string, unknown>, summaryText),
+        action,
+        outputMode,
         ...result,
-        agentGuidance: buildManageTaskAgentHints({
-          action,
-          taskId: result.taskId,
-          nextStepHint: String((result.state?.nextStepHint ?? 'manage_reverse_task:progress')),
-        }),
-      }, null, 2));
+        artifacts: ['task.json', 'state.json', 'report.md', 'timeline.jsonl', 'runtime-evidence.jsonl'],
+        agentGuidance,
+      }, outputMode), outputMode), null, 2));
       return true;
     }
 
@@ -501,32 +542,46 @@ export async function executeKnowledgeCliCommand(
         timelineLimit,
         evidenceLimit,
       });
-      writeLine(JSON.stringify({
+      const agentGuidance = buildManageTaskAgentHints({
         action,
+        taskId: result.taskId,
+        nextStepHint: result.nextStepHint,
+        currentStage: result.currentStage,
+        status: result.status,
+      });
+      const summaryText = buildManageSummaryText(action, result as unknown as Record<string, unknown>);
+      writeLine(JSON.stringify(compactAgentPayload(compactManagePayload(action, {
+        responseSummary: summaryText,
+        diagnostics: buildTaskDiagnostics(action, outputMode, result.taskId),
+        ...buildManageContinuation(action, {agentGuidance, ...result} as Record<string, unknown>, summaryText),
+        action,
+        outputMode,
         ...result,
-        agentGuidance: buildManageTaskAgentHints({
-          action,
-          taskId: result.taskId,
-          nextStepHint: result.nextStepHint,
-          currentStage: result.currentStage,
-          status: result.status,
-        }),
-      }, null, 2));
+        artifacts: ['task.json', 'state.json', 'report.md', 'timeline.jsonl', 'runtime-evidence.jsonl'],
+        agentGuidance,
+      }, outputMode), outputMode), null, 2));
       return true;
     }
 
     if (action === 'progress') {
       const result = await autoProgressReverseTask(store, String(args.taskId));
-      writeLine(JSON.stringify({
+      const agentGuidance = buildManageTaskAgentHints({
         action,
+        taskId: result.taskId,
+        nextStepHint: result.nextStepHint,
+        currentStage: result.currentStage,
+        status: result.status,
+      });
+      const summaryText = buildManageSummaryText(action, result as unknown as Record<string, unknown>);
+      writeLine(JSON.stringify({
+        responseSummary: summaryText,
+        diagnostics: buildTaskDiagnostics(action, outputMode, result.taskId),
+        ...buildManageContinuation(action, {agentGuidance, ...result} as Record<string, unknown>, summaryText),
+        action,
+        outputMode,
         ...result,
-        agentGuidance: buildManageTaskAgentHints({
-          action,
-          taskId: result.taskId,
-          nextStepHint: result.nextStepHint,
-          currentStage: result.currentStage,
-          status: result.status,
-        }),
+        artifacts: ['state.json', 'report.md'],
+        agentGuidance,
       }, null, 2));
       return true;
     }
@@ -534,14 +589,18 @@ export async function executeKnowledgeCliCommand(
     if (action === 'archive') {
       const {archiveReverseTask} = await import('./reverse/ReverseTaskAdmin.js');
       const result = await archiveReverseTask(store, String(args.taskId));
-      writeLine(JSON.stringify({action, ...result, agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})}, null, 2));
+      const agentGuidance = buildManageTaskAgentHints({action, taskId: result.taskId});
+      const summaryText = buildManageSummaryText(action, result as unknown as Record<string, unknown>);
+      writeLine(JSON.stringify({responseSummary: summaryText, diagnostics: buildTaskDiagnostics(action, outputMode, result.taskId), ...buildManageContinuation(action, {agentGuidance, ...result} as Record<string, unknown>, summaryText), action, outputMode, ...result, artifacts: ['task.json'], agentGuidance}, null, 2));
       return true;
     }
 
     if (action === 'restore') {
       const {restoreReverseTask} = await import('./reverse/ReverseTaskAdmin.js');
       const result = await restoreReverseTask(store, String(args.taskId));
-      writeLine(JSON.stringify({action, ...result, agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})}, null, 2));
+      const agentGuidance = buildManageTaskAgentHints({action, taskId: result.taskId});
+      const summaryText = buildManageSummaryText(action, result as unknown as Record<string, unknown>);
+      writeLine(JSON.stringify({responseSummary: summaryText, diagnostics: buildTaskDiagnostics(action, outputMode, result.taskId), ...buildManageContinuation(action, {agentGuidance, ...result} as Record<string, unknown>, summaryText), action, outputMode, ...result, artifacts: ['task.json'], agentGuidance}, null, 2));
       return true;
     }
 
@@ -553,7 +612,9 @@ export async function executeKnowledgeCliCommand(
         includeArchived: Boolean(args.includeArchived),
         limit: typeof args.reverseTaskLimit === 'number' ? args.reverseTaskLimit : undefined,
       });
-      writeLine(JSON.stringify({action, items, agentGuidance: buildManageTaskAgentHints({action, itemCount: items.length})}, null, 2));
+      const agentGuidance = buildManageTaskAgentHints({action, itemCount: items.length});
+      const summaryText = buildManageSummaryText(action, {items});
+      writeLine(JSON.stringify({responseSummary: summaryText, diagnostics: buildTaskDiagnostics(action, outputMode), ...buildManageContinuation(action, {agentGuidance}, summaryText), action, outputMode, items, artifacts: ['task.json'], agentGuidance}, null, 2));
       return true;
     }
 
@@ -565,7 +626,9 @@ export async function executeKnowledgeCliCommand(
         Array.isArray(args.tags) ? args.tags.map(String) : [],
         {replace: Boolean(args.replaceTags)},
       );
-      writeLine(JSON.stringify({action, ...result, agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})}, null, 2));
+      const agentGuidance = buildManageTaskAgentHints({action, taskId: result.taskId});
+      const summaryText = buildManageSummaryText(action, result as unknown as Record<string, unknown>);
+      writeLine(JSON.stringify({responseSummary: summaryText, diagnostics: buildTaskDiagnostics(action, outputMode, result.taskId), ...buildManageContinuation(action, {agentGuidance, ...result} as Record<string, unknown>, summaryText), action, outputMode, ...result, artifacts: ['task.json'], agentGuidance}, null, 2));
       return true;
     }
 
@@ -574,17 +637,26 @@ export async function executeKnowledgeCliCommand(
       const result = await pruneReverseTasks(store, {
         olderThanDays: typeof args.pruneOlderThanDays === 'number' ? args.pruneOlderThanDays : undefined,
       });
-      writeLine(JSON.stringify({action, ...result, agentGuidance: buildManageTaskAgentHints({action})}, null, 2));
+      const agentGuidance = buildManageTaskAgentHints({action});
+      const summaryText = buildManageSummaryText(action, result as unknown as Record<string, unknown>);
+      writeLine(JSON.stringify({responseSummary: summaryText, diagnostics: buildTaskDiagnostics(action, outputMode), ...buildManageContinuation(action, {agentGuidance, ...result} as Record<string, unknown>, summaryText), action, outputMode, ...result, artifacts: ['artifacts/tasks/<archived-task-id>/'], agentGuidance}, null, 2));
       return true;
     }
 
     if (action === 'compare') {
       const {compareReverseTasks} = await import('./reverse/ReverseTaskCompare.js');
       const result = await compareReverseTasks(store, String(args.taskId), String(args.otherTaskId));
+      const agentGuidance = buildManageTaskAgentHints({action, taskId: result.leftTaskId, otherTaskId: result.rightTaskId});
+      const summaryText = buildManageSummaryText(action, result as unknown as Record<string, unknown>);
       writeLine(JSON.stringify({
+        responseSummary: summaryText,
+        diagnostics: buildTaskDiagnostics(action, outputMode, result.leftTaskId),
+        ...buildManageContinuation(action, {agentGuidance, ...result} as Record<string, unknown>, summaryText),
         action,
+        outputMode,
         ...result,
-        agentGuidance: buildManageTaskAgentHints({action, taskId: result.leftTaskId, otherTaskId: result.rightTaskId}),
+        artifacts: ['task.json', 'state.json', 'report.md', 'timeline.jsonl', 'runtime-evidence.jsonl'],
+        agentGuidance,
       }, null, 2));
       return true;
     }
@@ -600,7 +672,9 @@ export async function executeKnowledgeCliCommand(
         currentSummary: args.taskSummary,
         nextStepHint: args.taskNextStep,
       });
-      writeLine(JSON.stringify({action, ...result, agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})}, null, 2));
+      const agentGuidance = buildManageTaskAgentHints({action, taskId: result.taskId});
+      const summaryText = buildManageSummaryText(action, result as unknown as Record<string, unknown>);
+      writeLine(JSON.stringify({responseSummary: summaryText, diagnostics: buildTaskDiagnostics(action, outputMode, result.taskId), ...buildManageContinuation(action, {agentGuidance, ...result} as Record<string, unknown>, summaryText), action, outputMode, ...result, artifacts: ['state.json', 'report.md'], agentGuidance}, null, 2));
       return true;
     }
 
@@ -616,7 +690,9 @@ export async function executeKnowledgeCliCommand(
         result: args.timelineResult,
         next: args.timelineNext,
       });
-      writeLine(JSON.stringify({action, ...result, agentGuidance: buildManageTaskAgentHints({action, taskId: result.taskId})}, null, 2));
+      const agentGuidance = buildManageTaskAgentHints({action, taskId: result.taskId});
+      const summaryText = buildManageSummaryText(action, result as unknown as Record<string, unknown>);
+      writeLine(JSON.stringify({responseSummary: summaryText, diagnostics: buildTaskDiagnostics(action, outputMode, result.taskId), ...buildManageContinuation(action, {agentGuidance, ...result} as Record<string, unknown>, summaryText), action, outputMode, ...result, artifacts: ['timeline.jsonl', 'report.md'], agentGuidance}, null, 2));
       return true;
     }
 
