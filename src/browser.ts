@@ -393,6 +393,7 @@ export class BrowserManager {
     const args: LaunchOptions['args'] = [
       ...(this.config.args ?? []),
       '--hide-crash-restore-bubble',
+      '--disable-blink-features=AutomationControlled',
     ];
     
     if (headless) {
@@ -429,6 +430,7 @@ export class BrowserManager {
         pipe: true,
         headless,
         args,
+        ignoreDefaultArgs: ['--enable-automation'],
         acceptInsecureCerts: this.config.acceptInsecureCerts,
         handleDevToolsAsPage: true,
       });
