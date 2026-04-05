@@ -74,7 +74,7 @@ export function getJSHookRuntime(context?: {getSessionId(): string}): JSHookRunt
       ? Number(process.env.REMOTE_DEBUGGING_PORT)
       : 9222,
     useStealthScripts: process.env.USE_STEALTH_SCRIPTS !== 'false',
-    autoLaunch: true,
+    autoLaunch: false,
   });
 
   const collector = new CodeCollector(toCollectorConfig(), browserManager);
@@ -125,6 +125,17 @@ export function getJSHookRuntime(context?: {getSessionId(): string}): JSHookRunt
 
   runtimeBySession.set(sessionId, newRuntime);
   return newRuntime;
+}
+
+/**
+ * Inject an externally-managed browser into the runtime's BrowserModeManager
+ * so it reuses the existing Chrome process instead of spawning its own.
+ */
+export function attachBrowserToRuntime(sessionId: string, browser: import('puppeteer-core').Browser): void {
+  const runtime = runtimeBySession.get(sessionId);
+  if (runtime) {
+    runtime.browserManager.attachBrowser(browser);
+  }
 }
 
 async function cleanupRuntime(runtime: JSHookRuntime): Promise<void> {

@@ -38,7 +38,7 @@ import * as networkTools from './tools/network.js';
 import * as jshookPageTools from './tools/page.js';
 import * as pagesTools from './tools/pages.js';
 import * as jshookRebuildTools from './tools/rebuild.js';
-import {getJSHookRuntime, disposeJSHookRuntime, disposeAllJSHookRuntimes} from './tools/runtime.js';
+import {getJSHookRuntime, attachBrowserToRuntime, disposeJSHookRuntime, disposeAllJSHookRuntimes} from './tools/runtime.js';
 import * as screenshotTools from './tools/screenshot.js';
 import * as scriptTools from './tools/script.js';
 import * as jshookStealthTools from './tools/stealth.js';
@@ -168,6 +168,12 @@ async function getContextForSession(sessionId: string): Promise<McpContext> {
     );
 
     contextBySession.set(sessionId, newContext);
+
+    // Inject the browser into JSHookRuntime so it reuses the same
+    // Chrome process instead of spawning a second one.
+    getJSHookRuntime(newContext);
+    attachBrowserToRuntime(sessionId, browser);
+
     return newContext;
   })();
 

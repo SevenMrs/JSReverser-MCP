@@ -354,6 +354,15 @@ export class BrowserModeManager {
     }
   }
 
+  /**
+   * Attach an externally-managed browser instance so this manager reuses it
+   * instead of launching its own Chrome process.
+   */
+  attachBrowser(browser: Browser): void {
+    this.browser = browser;
+    logger.info('🔗 Attached external browser instance — will skip auto-launch.');
+  }
+
   getBrowser(): Browser | null {
     return this.browser;
   }
